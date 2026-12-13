@@ -64,7 +64,7 @@ input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radiu
 .master-nominal-box { background: #ffffff; border: 1px solid #C8E6C9; border-radius: 8px; padding: 8px; }
 .master-nominal-box label { margin-top: 0; margin-bottom: 4px; font-size: 11px; color: #1B5E20; }
 .master-nominal-box input { padding: 7px 8px; font-size: 13px; font-weight: bold; border-color: #81C784; }
-.master-calc-box { background: #ffffff; border: 1px solid #90CAF9; border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #1E293B; margin-bottom: 8px; max-height: 220px; overflow-y: auto; }
+.master-calc-box { background: #ffffff; border: 1px solid #90CAF9; border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #1E293B; margin-bottom: 8px; max-height: 230px; overflow-y: auto; }
 .master-calc-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px dashed #E2E8F0; }
 .master-calc-row:last-child { border-bottom: none; }
 .master-calc-total { margin-top: 6px; padding-top: 6px; border-top: 1px solid #BBDEFB; font-weight: 800; color: #0D47A1; display: flex; justify-content: space-between; }
@@ -74,7 +74,9 @@ input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radiu
 .btn-auto-tarif { background: #2E7D32; color: #fff; border: none; border-radius: 5px; padding: 4px 8px; font-size: 11px; font-weight: bold; cursor: pointer; white-space: nowrap; }
 .btn-auto-tarif.bagi { background: #1565C0; }
 .btn-auto-tarif:active { transform: scale(0.96); }
-.split-preview-box { margin-top: 6px; background: #E3F2FD; border: 1px solid #90CAF9; border-radius: 7px; padding: 7px 10px; font-size: 11px; color: #0D47A1; line-height: 1.4; display: block; }
+.split-preview-box { margin-top: 6px; background: #E3F2FD; border: 1px solid #90CAF9; border-radius: 7px; padding: 8px 10px; font-size: 11px; color: #0D47A1; line-height: 1.45; display: block; }
+.split-line-item { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; border-bottom: 1px dashed rgba(21,101,192,0.18); }
+.split-line-item:last-child { border-bottom: none; }
 
 /* KOLOM AUTO TARIF MODEL KOLOM DI PENGATURAN */
 .kat-tarif-section { background: #F8FBF8; border: 1px solid #C8E6C9; border-radius: 8px; padding: 9px 10px; margin-bottom: 10px; }
@@ -500,16 +502,16 @@ input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radiu
       </div>
 
       <div class="setting-tarif-hint">
-        <b>⚡ Master Tarif Kelompok & Pembagian Manual Kategori:</b> Atur nominal dasar per kelompok warga serta atur pembagian manual nominal di semua kategori. Saat Master Input Nominal di laman warga diisi, nominal otomatis terbagi ke semua kategori sesuai pengaturan ini.
+        <b>⚡ Master Tarif Kelompok & Pembagian Manual Kategori:</b> Atur nominal dasar per kelompok warga serta atur pembagian manual nominal di semua kategori. Saat pembayaran warga atau Master Input Nominal diisi, nominal otomatis terbagi sesuai setelan manual admin.
       </div>
       <div class="setting-tarif-grid">
         <div>
           <label style="margin-top:0; color:#1565C0;">Master Iuran Warga Tetap (Rp)</label>
-          <input type="number" id="settingNominalIuranTetap" min="1" step="any" oninput="renderKolomAutoTarifSemuaKategori(); terapkanAutoTarifDinamis(false);">
+          <input type="number" id="settingNominalIuranTetap" min="1" step="any" oninput="renderMasterPembagianKategori(); terapkanAutoTarifDinamis(false);">
         </div>
         <div>
           <label style="margin-top:0; color:#E65100;">Master Iuran Belum Tetap (Rp)</label>
-          <input type="number" id="settingNominalIuranTidakTetap" min="1" step="any" oninput="terapkanAutoTarifDinamis(false);">
+          <input type="number" id="settingNominalIuranTidakTetap" min="1" step="any" oninput="renderMasterPembagianKategori(); terapkanAutoTarifDinamis(false);">
         </div>
       </div>
 
@@ -597,7 +599,7 @@ input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radiu
 
   <div class="master-nominal-card">
     <div class="master-nominal-head">
-      <span class="master-nominal-title">⚡ Master Input Nominal (Auto Bagi Semua Kategori)</span>
+      <span class="master-nominal-title">⚡ Master Input Nominal (Auto Bagi Sesuai Setelan Admin)</span>
       <span class="master-nominal-badge" id="masterKelompokAktifBadge">Kelompok: Warga Tetap</span>
     </div>
     <div class="master-nominal-grid">
@@ -768,7 +770,23 @@ const TARIF_CUSTOM_KEY = "kas_rt_tarif_iuran_custom";
 const TARIF_KATEGORI_MAP_KEY = "kas_rt_auto_tarif_kategori";
 const HEADER_ALAMAT_KEY = "kas_rt_header_alamat";
 const DEFAULT_HEADER_ALAMAT = "Lingkungan RT / RW";
-const KATEGORI_WAJIB_BARU = ["Makan", "Piknik", "Liburan"];
+const KATEGORI_URUTAN_BAKU = [
+  "Iuran Bulanan", "Sosial", "Rukem", "Kerja Bakti",
+  "Jimpitan", "Uang meja", "Pindah Saldo", "Makan",
+  "Piknik", "Liburan"
+];
+const DEFAULT_KATEGORI_NOMINAL = {
+  "iuran bulanan": 5000,
+  "sosial": 5000,
+  "rukem": 5000,
+  "kerja bakti": 5000,
+  "jimpitan": 15000,
+  "uang meja": 5000,
+  "pindah saldo": 5000,
+  "makan": 5000,
+  "piknik": 5000,
+  "liburan": 5000
+};
 
 /* MODE KEAMANAN: ANTI-DOUBLE INPUT, SECURE PRO & ANTI-ERROR */
 let isSubmittingTrx = false;
@@ -877,17 +895,17 @@ function getTarifKategoriDiatur(kategoriLabel) {
   const katBaku = formatLabelKategoriBaku(kategoriLabel || "Iuran Bulanan");
   const key = normalizeKategoriKey(katBaku);
   const map = getKategoriTarifMap();
-  if (Object.prototype.hasOwnProperty.call(map, key) && Number(map[key]) > 0) {
+  if (Object.prototype.hasOwnProperty.call(map, key) && Number.isFinite(Number(map[key])) && Number(map[key]) >= 0) {
     return Number(map[key]);
   }
   const srvMap = (globalData && globalData.setting && globalData.setting.kategoriTarif && typeof globalData.setting.kategoriTarif === "object")
     ? globalData.setting.kategoriTarif
     : null;
-  if (srvMap && Object.prototype.hasOwnProperty.call(srvMap, key) && Number(srvMap[key]) > 0) {
+  if (srvMap && Object.prototype.hasOwnProperty.call(srvMap, key) && Number.isFinite(Number(srvMap[key])) && Number(srvMap[key]) >= 0) {
     return Number(srvMap[key]);
   }
-  if (isKategoriIuranBulanan(katBaku)) {
-    return getNominalIuranKelompok("tetap");
+  if (Object.prototype.hasOwnProperty.call(DEFAULT_KATEGORI_NOMINAL, key)) {
+    return DEFAULT_KATEGORI_NOMINAL[key];
   }
   return 5000;
 }
@@ -902,7 +920,9 @@ function renderKolomAutoTarifSemuaKategori() {
   let html = "";
   allKats.forEach((kat, idx) => {
     const key = normalizeKategoriKey(kat);
-    const val = (map[key] && Number(map[key]) > 0) ? Number(map[key]) : getTarifKategoriDiatur(kat);
+    const val = (Object.prototype.hasOwnProperty.call(map, key) && Number.isFinite(Number(map[key])))
+      ? Number(map[key])
+      : getTarifKategoriDiatur(kat);
     const inputId = "katTarifInp_" + idx;
     html += `<div class="kat-tarif-item">
       <label for="${inputId}" title="${escapeHTML(kat)}">${escapeHTML(kat)} (Rp)</label>
@@ -927,12 +947,7 @@ function updateTarifKategoriKolom(inputEl) {
   globalData.setting.kategoriTarif = Object.assign({}, map);
   simpanSnapshotAkunEmail(currentUserEmail, globalData);
 
-  const katSel = document.getElementById('trxKategori');
-  if (katSel && normalizeKategoriKey(katSel.value) === key) {
-    terapkanAutoTarifDinamis(true);
-  } else {
-    updatePratinjauPembagianNominal();
-  }
+  updatePratinjauPembagianNominal();
   renderMasterPembagianKategori();
 }
 
@@ -949,53 +964,50 @@ function kumpulkanTarifKategoriDariForm() {
   return saveKategoriTarifMap(map);
 }
 
-/* PERHITUNGAN PEMBAGIAN OTOMATIS MASTER NOMINAL KE SEMUA KATEGORI */
-function hitungPembagianMasterKeSemuaKategori(nominalMaster) {
-  const totalMaster = Math.max(0, Number(nominalMaster) || 0);
+/* PERHITUNGAN PEMBAGIAN OTOMATIS MENGIKUTI SETELAN MANUAL ADMIN */
+function hitungPembagianSesuaiSetelanAdmin(nominalInput) {
+  const totalNominal = Math.max(0, Number(nominalInput) || 0);
   const allKats = dapatkanDaftarKategoriUnik();
-  const bobotList = allKats.map(kat => ({
+  const setelanList = allKats.map(kat => ({
     kategori: kat,
-    bobot: Math.max(0, Number(getTarifKategoriDiatur(kat)) || 0)
+    tarifAdmin: Math.max(0, Number(getTarifKategoriDiatur(kat)) || 0)
   }));
 
-  const totalBobot = bobotList.reduce((acc, item) => acc + item.bobot, 0);
-  const rincian = [];
-  let teralokasi = 0;
+  const totalSatuSiklus = setelanList.reduce((acc, item) => acc + item.tarifAdmin, 0);
+  const jumlahSiklus = (totalNominal > 0 && totalSatuSiklus > 0) ? Math.floor(totalNominal / totalSatuSiklus) : 0;
+  let sisaNominal = totalNominal > 0
+    ? (totalSatuSiklus > 0 ? Math.round(totalNominal - (jumlahSiklus * totalSatuSiklus)) : Math.round(totalNominal))
+    : 0;
 
-  if (totalMaster > 0 && totalBobot > 0) {
-    bobotList.forEach((item, idx) => {
-      let bagian = 0;
-      if (idx === bobotList.length - 1) {
-        bagian = Math.max(0, Math.round(totalMaster - teralokasi));
-      } else {
-        bagian = Math.round((totalMaster * item.bobot) / totalBobot);
-      }
-      teralokasi += bagian;
-      const porsiCount = item.bobot > 0 ? (bagian / item.bobot) : 0;
-      rincian.push({
-        kategori: item.kategori,
-        bobot: item.bobot,
-        nominalBagi: bagian,
-        porsiLabel: item.bobot > 0 ? `${Number.isInteger(porsiCount) ? porsiCount : porsiCount.toFixed(2)}x @Rp ${item.bobot.toLocaleString('id-ID')}` : "Manual"
-      });
-    });
-  } else {
-    allKats.forEach(kat => {
-      rincian.push({
-        kategori: kat,
-        bobot: getTarifKategoriDiatur(kat),
-        nominalBagi: 0,
-        porsiLabel: "Rp 0"
-      });
-    });
-  }
+  const rincian = setelanList.map(item => {
+    let alokasi = jumlahSiklus * item.tarifAdmin;
+    let porsiKet = item.tarifAdmin > 0
+      ? (jumlahSiklus > 0 ? `${jumlahSiklus}× Rp ${item.tarifAdmin.toLocaleString('id-ID')}` : `Setelan Rp ${item.tarifAdmin.toLocaleString('id-ID')}`)
+      : "Rp 0";
 
-  const sisa = Math.max(0, Math.round(totalMaster - teralokasi));
+    if (sisaNominal > 0 && item.tarifAdmin > 0) {
+      const ambilSisa = Math.min(sisaNominal, item.tarifAdmin);
+      alokasi += ambilSisa;
+      sisaNominal -= ambilSisa;
+      porsiKet += ` + sisa Rp ${ambilSisa.toLocaleString('id-ID')}`;
+    }
+
+    return {
+      kategori: item.kategori,
+      tarifAdmin: item.tarifAdmin,
+      nominalBagi: alokasi,
+      porsiLabel: porsiKet
+    };
+  });
+
+  const teralokasi = rincian.reduce((sum, r) => sum + r.nominalBagi, 0);
+
   return {
-    totalMaster: totalMaster,
-    totalBobot: totalBobot,
+    totalNominal: totalNominal,
+    totalSatuSiklus: totalSatuSiklus,
+    jumlahSiklus: jumlahSiklus,
+    sisaTidakTerbagi: Math.max(0, sisaNominal),
     teralokasi: teralokasi,
-    sisa: sisa,
     rincian: rincian
   };
 }
@@ -1020,7 +1032,7 @@ function renderMasterPembagianKategori() {
   }
 
   const nomAktif = getNominalMasterKelompokAktifInput(aktifKlp);
-  const calc = hitungPembagianMasterKeSemuaKategori(nomAktif);
+  const calc = hitungPembagianSesuaiSetelanAdmin(nomAktif);
 
   let rowsHtml = "";
   calc.rincian.forEach(r => {
@@ -1030,9 +1042,14 @@ function renderMasterPembagianKategori() {
     </div>`;
   });
 
-  previewEl.innerHTML = `<div style="font-weight:800; color:#0D47A1; margin-bottom:4px;">📐 Auto Bagi Nominal (${escapeHTML(labelKelompokWarga(aktifKlp))}: Rp ${nomAktif.toLocaleString('id-ID')}):</div>`
+  const siklusInfo = calc.totalSatuSiklus > 0
+    ? `1 Siklus Setelan Admin = Rp ${calc.totalSatuSiklus.toLocaleString('id-ID')} (${calc.jumlahSiklus} siklus penuh)`
+    : "Setelan kategori masih Rp 0";
+
+  previewEl.innerHTML = `<div style="font-weight:800; color:#0D47A1; margin-bottom:3px;">📐 Auto Bagi Sesuai Setelan Admin (${escapeHTML(labelKelompokWarga(aktifKlp))}: Rp ${nomAktif.toLocaleString('id-ID')})</div>`
+    + `<div style="font-size:10px; color:#334155; margin-bottom:5px;">${escapeHTML(siklusInfo)}</div>`
     + rowsHtml
-    + `<div class="master-calc-total"><span>Total Terbagi (${calc.rincian.length} Kategori)</span><span>Rp ${calc.teralokasi.toLocaleString('id-ID')}</span></div>`;
+    + `<div class="master-calc-total"><span>Total Terbagi ke Kategori</span><span>Rp ${calc.teralokasi.toLocaleString('id-ID')}</span></div>`;
 }
 
 function eksekusiMasterBagiSemuaKategori() {
@@ -1061,10 +1078,10 @@ function eksekusiMasterBagiSemuaKategori() {
     if (setTidakTetapEl) setTidakTetapEl.value = nomTidakTetap;
   }
 
-  const calc = hitungPembagianMasterKeSemuaKategori(targetNominal);
+  const calc = hitungPembagianSesuaiSetelanAdmin(targetNominal);
   const itemsValid = calc.rincian.filter(item => item.nominalBagi > 0);
   if (itemsValid.length === 0) {
-    return tampilNotifikasi("Nominal pembagian per kategori masih Rp 0. Atur nominal kategori di Pengaturan terlebih dahulu.");
+    return tampilNotifikasi("Pembagian per kategori masih Rp 0. Atur nominal pembagian kategori di Pengaturan terlebih dahulu.");
   }
 
   isSubmittingTrx = true;
@@ -1085,7 +1102,7 @@ function eksekusiMasterBagiSemuaKategori() {
         kategori: item.kategori,
         noRumah: "",
         warga: klpLabel,
-        uraian: `Master Input Rp ${targetNominal.toLocaleString('id-ID')} → Bagi ${item.kategori} (${item.porsiLabel})`,
+        uraian: `Pembayaran ${klpLabel} Rp ${targetNominal.toLocaleString('id-ID')} → ${item.kategori} (${item.porsiLabel})`,
         nominalAsli: item.nominalBagi
       };
       catatTransaksiKeSistem(trx, 'simpanTransaksi');
@@ -1095,7 +1112,7 @@ function eksekusiMasterBagiSemuaKategori() {
     renderWarga();
     renderDashboard();
     tampilNotifikasi(
-      `Nominal Master Rp ${targetNominal.toLocaleString('id-ID')} (${klpLabel}) berhasil dibagi ke ${itemsValid.length} kategori dan masuk ke Kas Global!`,
+      `Nominal Rp ${targetNominal.toLocaleString('id-ID')} (${klpLabel}) otomatis dibagi ke ${itemsValid.length} kategori sesuai setelan manual admin & masuk ke Kas Global!`,
       "✅ Pembagian Kategori Berhasil"
     );
   } finally {
@@ -1104,30 +1121,24 @@ function eksekusiMasterBagiSemuaKategori() {
   }
 }
 
-/* PEMBAGIAN OTOMATIS NOMINAL SAAT INPUT TRANSAKSI */
-function hitungPembagianNominalOtomatis(totalNominal, tarifSatuan) {
-  const total = Math.abs(Number(totalNominal) || 0);
-  const satuan = Math.abs(Number(tarifSatuan) || 0);
-  if (total <= 0 || satuan <= 0) {
-    return { valid: false, jumlahBagian: 0, tarif: satuan, sisa: 0, ringkasan: "" };
+/* PEMBAGIAN OTOMATIS SAAT INPUT PEMBAYARAN WARGA DI FORM TRANSAKSI */
+function adaWargaTerpilihDiFormTrx() {
+  const noEl = document.getElementById('selectedNoRumah');
+  const nmEl = document.getElementById('selectedNamaWarga');
+  const inpEl = document.getElementById('inputWargaSearch');
+  const noVal = noEl ? String(noEl.value || "").trim() : "";
+  const nmVal = nmEl ? String(nmEl.value || "").trim() : "";
+  const txtVal = inpEl ? String(inpEl.value || "").trim() : "";
+
+  if (noVal) return true;
+  if (nmVal && Array.isArray(globalData.warga)) {
+    const found = globalData.warga.some(w =>
+      String(w.nama || "").trim().toLowerCase() === nmVal.toLowerCase() ||
+      txtVal.toLowerCase().includes(String(w.nama || "").trim().toLowerCase())
+    );
+    if (found) return true;
   }
-  const jumlahBagian = Math.floor(total / satuan);
-  const sisa = Math.round(total - (jumlahBagian * satuan));
-  let ringkasan = "";
-  if (jumlahBagian <= 0) {
-    ringkasan = `Nominal Rp ${total.toLocaleString('id-ID')} < tarif Rp ${satuan.toLocaleString('id-ID')} (1 bagian parsial / sisa Rp ${total.toLocaleString('id-ID')})`;
-  } else if (sisa === 0) {
-    ringkasan = `${jumlahBagian} bagian × Rp ${satuan.toLocaleString('id-ID')} = Rp ${total.toLocaleString('id-ID')} (pas tanpa sisa)`;
-  } else {
-    ringkasan = `${jumlahBagian} bagian × Rp ${satuan.toLocaleString('id-ID')} + sisa Rp ${sisa.toLocaleString('id-ID')}`;
-  }
-  return {
-    valid: true,
-    jumlahBagian: jumlahBagian,
-    tarif: satuan,
-    sisa: sisa,
-    ringkasan: ringkasan
-  };
+  return false;
 }
 
 function updatePratinjauPembagianNominal() {
@@ -1140,28 +1151,43 @@ function updatePratinjauPembagianNominal() {
   if (!katEl || !nomEl || !boxEl) return;
 
   const katBaku = formatLabelKategoriBaku(katEl.value || "Iuran Bulanan");
-  const tarifInfo = hitungAutoTarifDinamis(
-    katBaku,
-    jenisEl ? jenisEl.value : "Masuk",
-    noEl ? noEl.value : ""
-  );
+  const jenisVal = jenisEl ? jenisEl.value : "Masuk";
+  const isWarga = adaWargaTerpilihDiFormTrx();
+  const totalNom = Number(nomEl.value);
 
+  const tarifInfo = hitungAutoTarifDinamis(katBaku, jenisVal, noEl ? noEl.value : "");
   if (infoEl) {
     infoEl.textContent = `⚡ ${tarifInfo.sumber}: Rp ${Number(tarifInfo.nominal).toLocaleString('id-ID')}`;
   }
 
-  const totalNom = Number(nomEl.value);
   boxEl.style.display = "block";
 
-  if (!Number.isFinite(totalNom) || totalNom <= 0 || tarifInfo.nominal <= 0) {
-    boxEl.innerHTML = `<b>📊 Auto Tarif Aktif (${escapeHTML(katBaku)}):</b> Tarif satuan <b>Rp ${Number(tarifInfo.nominal).toLocaleString('id-ID')}</b>. Masukkan nominal untuk melihat pembagian otomatis.`;
+  if (jenisVal === "Masuk" && isWarga && !currentEditTrxId) {
+    const calc = hitungPembagianSesuaiSetelanAdmin(totalNom);
+    let linesHtml = "";
+    calc.rincian.forEach(r => {
+      linesHtml += `<div class="split-line-item"><span>${escapeHTML(r.kategori)} <span style="color:#475569;">(${escapeHTML(r.porsiLabel)})</span></span><b>Rp ${r.nominalBagi.toLocaleString('id-ID')}</b></div>`;
+    });
+    boxEl.innerHTML = `<b>✂️ Auto Bagi Pembayaran Warga (Setelan Manual Admin — 1 Siklus Rp ${calc.totalSatuSiklus.toLocaleString('id-ID')}):</b>`
+      + `<div style="margin-top:4px;">${linesHtml}</div>`
+      + `<div style="margin-top:4px; font-weight:800;">Total Teralokasi: Rp ${calc.teralokasi.toLocaleString('id-ID')}</div>`;
     return;
   }
 
-  const split = hitungPembagianNominalOtomatis(totalNom, tarifInfo.nominal);
-  const satuanLabel = isKategoriIuranBulanan(katBaku) ? "bulan" : "porsi/unit";
-  boxEl.innerHTML = `<b>✂️ Pembagian Otomatis (${escapeHTML(katBaku)}):</b> ${escapeHTML(split.ringkasan)}`
-    + (split.jumlahBagian > 0 ? ` • Estimasi: <b>${split.jumlahBagian} ${satuanLabel}</b>` : "");
+  if (!Number.isFinite(totalNom) || totalNom <= 0 || tarifInfo.nominal <= 0) {
+    boxEl.innerHTML = `<b>📊 Auto Tarif Aktif (${escapeHTML(katBaku)}):</b> Setelan kategori <b>Rp ${Number(tarifInfo.nominal).toLocaleString('id-ID')}</b>. Pilih warga pada pembayaran masuk untuk auto-bagi ke semua kategori sesuai setelan admin.`;
+    return;
+  }
+
+  const jumlahBagian = Math.floor(totalNom / tarifInfo.nominal);
+  const sisa = Math.round(totalNom - (jumlahBagian * tarifInfo.nominal));
+  const ringkasan = jumlahBagian <= 0
+    ? `Nominal Rp ${totalNom.toLocaleString('id-ID')} < setelan Rp ${tarifInfo.nominal.toLocaleString('id-ID')}`
+    : (sisa === 0
+      ? `${jumlahBagian}× Rp ${tarifInfo.nominal.toLocaleString('id-ID')} = Rp ${totalNom.toLocaleString('id-ID')}`
+      : `${jumlahBagian}× Rp ${tarifInfo.nominal.toLocaleString('id-ID')} + sisa Rp ${sisa.toLocaleString('id-ID')}`);
+
+  boxEl.innerHTML = `<b>✂️ Perhitungan ${escapeHTML(katBaku)}:</b> ${escapeHTML(ringkasan)}`;
 }
 
 function terapkanPembagianNominalKeUraian() {
@@ -1172,31 +1198,33 @@ function terapkanPembagianNominalKeUraian() {
   const uraianEl = document.getElementById('trxUraian');
   if (!katEl || !nomEl || !uraianEl) return;
 
-  const katBaku = formatLabelKategoriBaku(katEl.value || "Iuran Bulanan");
-  const tarifInfo = hitungAutoTarifDinamis(
-    katBaku,
-    jenisEl ? jenisEl.value : "Masuk",
-    noEl ? noEl.value : ""
-  );
   const totalNom = Number(nomEl.value);
   if (!Number.isFinite(totalNom) || totalNom <= 0) {
-    return tampilNotifikasi("Masukkan nominal terlebih dahulu agar bisa dibagi otomatis sesuai tarif kategori.");
+    return tampilNotifikasi("Masukkan nominal terlebih dahulu agar bisa dibagi otomatis sesuai setelan manual admin.");
   }
 
-  const split = hitungPembagianNominalOtomatis(totalNom, tarifInfo.nominal);
   updatePratinjauPembagianNominal();
 
-  if (split.jumlahBagian > 0) {
-    const satuanLabel = isKategoriIuranBulanan(katBaku) ? "Bulan" : "Bagian";
-    const infoBagi = split.sisa > 0
-      ? `${katBaku} (${split.jumlahBagian} ${satuanLabel} @Rp ${split.tarif.toLocaleString('id-ID')} + sisa Rp ${split.sisa.toLocaleString('id-ID')})`
-      : `${katBaku} (${split.jumlahBagian} ${satuanLabel} @Rp ${split.tarif.toLocaleString('id-ID')})`;
-
-    if (!uraianEl.value.trim()) {
-      uraianEl.value = infoBagi;
-    } else if (!uraianEl.value.includes("Bagian") && !uraianEl.value.includes("Bulan")) {
-      uraianEl.value = `${uraianEl.value.trim()} — ${infoBagi}`;
+  if ((jenisEl ? jenisEl.value : "Masuk") === "Masuk" && adaWargaTerpilihDiFormTrx()) {
+    const calc = hitungPembagianSesuaiSetelanAdmin(totalNom);
+    const aktifItems = calc.rincian.filter(r => r.nominalBagi > 0);
+    if (aktifItems.length > 0) {
+      const ringkasKategori = aktifItems.map(r => `${r.kategori} Rp ${r.nominalBagi.toLocaleString('id-ID')}`).join(", ");
+      uraianEl.value = `Pembayaran Warga Auto-Bagi (${ringkasKategori})`;
     }
+    return;
+  }
+
+  const katBaku = formatLabelKategoriBaku(katEl.value || "Iuran Bulanan");
+  const tarifInfo = hitungAutoTarifDinamis(katBaku, jenisEl ? jenisEl.value : "Masuk", noEl ? noEl.value : "");
+  const jumlahBagian = tarifInfo.nominal > 0 ? Math.floor(totalNom / tarifInfo.nominal) : 0;
+  const sisa = tarifInfo.nominal > 0 ? Math.round(totalNom - (jumlahBagian * tarifInfo.nominal)) : 0;
+  if (jumlahBagian > 0) {
+    const satuanLabel = isKategoriIuranBulanan(katBaku) ? "Bulan" : "Bagian";
+    const infoBagi = sisa > 0
+      ? `${katBaku} (${jumlahBagian} ${satuanLabel} @Rp ${tarifInfo.tarif ? tarifInfo.tarif.toLocaleString('id-ID') : tarifInfo.nominal.toLocaleString('id-ID')} + sisa Rp ${sisa.toLocaleString('id-ID')})`
+      : `${katBaku} (${jumlahBagian} ${satuanLabel} @Rp ${tarifInfo.nominal.toLocaleString('id-ID')})`;
+    if (!uraianEl.value.trim()) uraianEl.value = infoBagi;
   }
 }
 
@@ -1787,10 +1815,10 @@ if (navigator.getInstalledRelatedApps) {
 
 function getEmptyData() {
   const customTarif = getSavedTarifCustom();
-  const defTetap = (customTarif && customTarif.iuranTetap) ? customTarif.iuranTetap : 50000;
-  const defTidakTetap = (customTarif && customTarif.iuranTidakTetap) ? customTarif.iuranTidakTetap : 30000;
+  const defTetap = (customTarif && customTarif.iuranTetap) ? customTarif.iuranTetap : 35000;
+  const defTidakTetap = (customTarif && customTarif.iuranTidakTetap) ? customTarif.iuranTidakTetap : 10000;
   const savedAlamat = safeStorageGet(HEADER_ALAMAT_KEY, DEFAULT_HEADER_ALAMAT) || DEFAULT_HEADER_ALAMAT;
-  const katMap = getKategoriTarifMap();
+  const katMap = Object.assign({}, DEFAULT_KATEGORI_NOMINAL, getKategoriTarifMap());
   return {
     warga: [],
     riwayat: [],
@@ -1801,11 +1829,7 @@ function getEmptyData() {
       alamatHeader: savedAlamat,
       alamat: savedAlamat,
       kategoriTarif: katMap,
-      kategori: [
-        "Iuran Bulanan", "Sosial", "Kematian", "Kerja Bakti",
-        "Iuran Darurat", "Jimpitan", "Pindah Saldo",
-        "Makan", "Piknik", "Liburan"
-      ]
+      kategori: [...KATEGORI_URUTAN_BAKU]
     }
   };
 }
@@ -1957,8 +1981,8 @@ function normalisasiDataServer(data) {
   let base = getEmptyData();
   if (!data || typeof data !== 'object' || data.error) return base;
   const rawKategoriList = (data.setting && Array.isArray(data.setting.kategori) && data.setting.kategori.length > 0)
-    ? [...data.setting.kategori, ...KATEGORI_WAJIB_BARU]
-    : [...base.setting.kategori, ...KATEGORI_WAJIB_BARU];
+    ? [...KATEGORI_URUTAN_BAKU, ...data.setting.kategori]
+    : [...KATEGORI_URUTAN_BAKU];
 
   const dedupKategori = [];
   const seenKatKeys = new Set();
@@ -2010,9 +2034,11 @@ function normalisasiDataServer(data) {
 
   const localKatMap = getKategoriTarifMap();
   const srvKatMap = (sRaw.kategoriTarif && typeof sRaw.kategoriTarif === "object") ? sRaw.kategoriTarif : {};
-  const mergedKatMap = Object.assign({}, srvKatMap);
+  const mergedKatMap = Object.assign({}, DEFAULT_KATEGORI_NOMINAL, srvKatMap);
   Object.keys(localKatMap).forEach(k => {
-    if (Number(localKatMap[k]) >= 0) mergedKatMap[k] = Number(localKatMap[k]);
+    if (Number.isFinite(Number(localKatMap[k])) && Number(localKatMap[k]) >= 0) {
+      mergedKatMap[k] = Number(localKatMap[k]);
+    }
   });
   saveKategoriTarifMap(mergedKatMap);
 
@@ -2033,7 +2059,7 @@ function normalisasiDataServer(data) {
       alamatHeader: resolvedAlamat,
       alamat: resolvedAlamat,
       kategoriTarif: mergedKatMap,
-      kategori: dedupKategori.length > 0 ? dedupKategori : base.setting.kategori
+      kategori: dedupKategori.length > 0 ? dedupKategori : [...KATEGORI_URUTAN_BAKU]
     }
   };
   return sinkronkanKelompokWargaKeData(normalized);
@@ -2234,10 +2260,10 @@ function hitungAutoTarifDinamis(kategoriLabel, jenisTrx, noRumahTerpilih = "") {
   }
 
   const tarifDiatur = getTarifKategoriDiatur(katBaku);
-  if (tarifDiatur > 0) {
+  if (tarifDiatur >= 0) {
     return {
       nominal: tarifDiatur,
-      sumber: `Auto Tarif ${katBaku}`
+      sumber: `Setelan Manual ${katBaku}`
     };
   }
 
@@ -2321,7 +2347,17 @@ function pilihWargaSearch(no, nama) {
   }
 
   if (!currentEditTrxId) {
-    terapkanAutoTarifDinamis(true);
+    const jenisVal = document.getElementById('trxJenis') ? document.getElementById('trxJenis').value : "Masuk";
+    if (jenisVal === "Masuk" && adaWargaTerpilihDiFormTrx()) {
+      const wObj = Array.isArray(globalData.warga)
+        ? globalData.warga.find(x => (no && String(x.no) === String(no)) || (nama && String(x.nama).toLowerCase() === String(nama).toLowerCase()))
+        : null;
+      const nomKelompok = wObj ? getNominalIuranWarga(wObj) : getNominalIuranKelompok('tetap');
+      document.getElementById('trxNominal').value = nomKelompok;
+      updatePratinjauPembagianNominal();
+    } else {
+      terapkanAutoTarifDinamis(true);
+    }
   } else {
     updatePratinjauPembagianNominal();
   }
@@ -2647,12 +2683,8 @@ function loadAppData(targetEmail = null) {
 
 function dapatkanDaftarKategoriUnik() {
   let rawKats = (globalData.setting && Array.isArray(globalData.setting.kategori) && globalData.setting.kategori.length > 0) 
-    ? [...globalData.setting.kategori, ...KATEGORI_WAJIB_BARU] 
-    : [
-        "Iuran Bulanan", "Sosial", "Kematian", "Kerja Bakti",
-        "Iuran Darurat", "Jimpitan", "Pindah Saldo",
-        "Makan", "Piknik", "Liburan"
-      ];
+    ? [...KATEGORI_URUTAN_BAKU, ...globalData.setting.kategori] 
+    : [...KATEGORI_URUTAN_BAKU];
     
   if(globalData.riwayat && Array.isArray(globalData.riwayat)) {
     globalData.riwayat.forEach(r => {
@@ -2996,6 +3028,35 @@ function submitTransaksi(e) {
   setButtonBusy('btnSimpanTrx', true, "Menyimpan...");
 
   try {
+    if (!currentEditTrxId && jenisVal === "Masuk" && adaWargaTerpilihDiFormTrx()) {
+      const calc = hitungPembagianSesuaiSetelanAdmin(nominalNum);
+      const itemsBagi = calc.rincian.filter(item => item.nominalBagi > 0);
+      if (itemsBagi.length > 0) {
+        itemsBagi.forEach((item, idx) => {
+          const trxId = (nowTs + idx) + "_" + Math.random().toString(36).slice(2, 6);
+          const trxItem = {
+            id: trxId,
+            baris: trxId,
+            tanggal: tglVal,
+            jenis: "Masuk",
+            kategori: item.kategori,
+            noRumah: noRumah || "",
+            warga: wNama || "",
+            uraian: `${uraianVal} [${item.porsiLabel}]`,
+            nominalAsli: item.nominalBagi
+          };
+          catatTransaksiKeSistem(trxItem, 'simpanTransaksi');
+        });
+        renderDashboard();
+        tutupForm();
+        tampilNotifikasi(
+          `Pembayaran warga sebesar Rp ${nominalNum.toLocaleString('id-ID')} otomatis dibagi ke ${itemsBagi.length} kategori sesuai setelan manual admin!`,
+          "✅ Pembayaran Warga Terbagi Otomatis"
+        );
+        return;
+      }
+    }
+
     let trxId = currentEditTrxId || (nowTs + "_" + Math.random().toString(36).slice(2, 6));
     let trx = {
       id: trxId,
@@ -3192,13 +3253,13 @@ function getNominalIuranKelompok(kelompok = 'tetap') {
   const customTarif = getSavedTarifCustom();
   const baseDefault = (Number(s.iuran) > 0)
     ? Number(s.iuran)
-    : ((customTarif && customTarif.iuranTetap) ? customTarif.iuranTetap : 50000);
+    : ((customTarif && customTarif.iuranTetap) ? customTarif.iuranTetap : 35000);
   const tarifTetap = (Number(s.iuranTetap) > 0)
     ? Number(s.iuranTetap)
     : baseDefault;
   const tarifTidakTetap = (Number(s.iuranTidakTetap) > 0)
     ? Number(s.iuranTidakTetap)
-    : ((customTarif && customTarif.iuranTidakTetap) ? customTarif.iuranTidakTetap : 30000);
+    : ((customTarif && customTarif.iuranTidakTetap) ? customTarif.iuranTidakTetap : 10000);
   return normKlp === 'tidak_tetap' ? tarifTidakTetap : tarifTetap;
 }
 
@@ -3618,7 +3679,7 @@ function bukaModalEditKategori(oldName) {
         const oldKey = normalizeKategoriKey(cleanOld);
         const newKey = normalizeKategoriKey(cleanNew);
         const map = getKategoriTarifMap();
-        if (map[oldKey] && !map[newKey]) {
+        if (Object.prototype.hasOwnProperty.call(map, oldKey) && !Object.prototype.hasOwnProperty.call(map, newKey)) {
           map[newKey] = map[oldKey];
           saveKategoriTarifMap(map);
         }
@@ -3968,14 +4029,14 @@ function renderLaporan() {
     let kSafe = k.replace(/'/g, "\\'");
     let btnEditKat = isPublicMode ? "" : `<button class="btn-aksi-sm btn-edit-sm" onclick="event.stopPropagation(); bukaModalEditKategori('${escapeHTML(kSafe)}')" style="padding:1px 5px; font-size:9px; margin-top:2px;">✏️ Edit</button>`;
 
-    const autoInfo = hitungAutoTarifDinamis(k, "Masuk", "");
+    const tarifDiatur = getTarifKategoriDiatur(k);
     const sisaWarna = sisaKat < 0 ? "#C62828" : "#1B5E20";
 
     katSectionHtml += `<div class="kat-card" style="background:${col.bg}; border-color:${col.border}; color:${col.text};" onclick="toggleKategori('${catId}')">
             <div style="font-weight:bold; font-size:11px; line-height:1.15;">${escapeHTML(k)}</div>
             ${btnEditKat ? `<div>${btnEditKat}</div>` : ''}
             <div style="font-weight:800; font-size:12.5px; color:${sisaWarna}; margin-top:2px;">Sisa: Rp ${sisaKat.toLocaleString('id-ID')}</div>
-            <div class="kat-sisa-pill" style="color:${col.text};">Auto: Rp ${autoInfo.nominal.toLocaleString('id-ID')}</div>
+            <div class="kat-sisa-pill" style="color:${col.text};">Setelan: Rp ${tarifDiatur.toLocaleString('id-ID')}</div>
           </div>
           <div id="${catId}" class="kat-detail-box" style="display:none;">
             <div style="font-weight:bold; color:${col.text}; margin-bottom:6px; border-bottom:1px solid #eee; padding-bottom:4px; font-size:12px;">
@@ -4173,66 +4234,82 @@ function bukaModalTambahWarga() {
     label1: "No Rumah:",
     label2: "Nama Warga:",
     select3: { label: "Kelompok Warga:", val: defaultKelompok },
-    month4: { label: "Mulai Bulan Iuran Aktif:", val: defaultMulai },
+    month4: { label: "Mulai Dihitung Iuran Dari Bulan:", val: defaultMulai },
     showBatal: true,
-    btnText: "Simpan",
-    onConfirm: function(no, nm, klp, mulaiBln) {
-      if(no && nm) {
-        const chosenKlp = normalizeKelompokWarga(klp || defaultKelompok);
-        const chosenMulai = normalisasiMulaiBulan(mulaiBln, chosenKlp === 'tidak_tetap' ? defaultMulai : null);
+    btnText: "Simpan Warga",
+    onConfirm: function(no, nama, kelompok, mulaiBulan) {
+      if(no && nama) {
+        const cleanNo = no.trim();
+        const cleanNama = nama.trim();
+        const normKlp = normalizeKelompokWarga(kelompok || defaultKelompok);
+        const normMulai = normalisasiMulaiBulan(mulaiBulan, getBulanSekarangKey());
         tutupNotifikasi();
-        simpanKelompokLokalKeGlobalData(no.trim(), nm.trim(), chosenKlp, chosenMulai);
-        activeWargaKelompok = chosenKlp;
-        callServer("simpanWargaBaru", {no: no.trim(), nama: nm.trim(), kelompok: chosenKlp, mulaiBulan: chosenMulai}, d => {
-          if(d && !d.error) {
-            globalData = normalisasiDataServer(d);
-            simpanKelompokLokalKeGlobalData(no.trim(), nm.trim(), chosenKlp, chosenMulai);
-          }
+        simpanKelompokLokalKeGlobalData(cleanNo, cleanNama, normKlp, normMulai);
+        activeWargaKelompok = normKlp;
+        renderWarga();
+
+        if (!navigator.onLine) {
+          enqueueOfflineActionSafe("tambahWarga", {no: cleanNo, nama: cleanNama, kelompok: normKlp, mulaiBulan: normMulai});
+          tampilNotifikasi("Warga (" + labelKelompokWarga(normKlp) + ") tersimpan offline & akan disinkronkan saat online.");
+          return;
+        }
+        callServer("tambahWarga", {no: cleanNo, nama: cleanNama, kelompok: normKlp, mulaiBulan: normMulai}, d => {
+          if(d && !d.error) { globalData = normalisasiDataServer(d); }
+          simpanKelompokLokalKeGlobalData(cleanNo, cleanNama, normKlp, normMulai);
           renderWarga();
+          tampilNotifikasi("Warga (" + labelKelompokWarga(normKlp) + ") berhasil ditambahkan!");
+        }, {
+          onError: () => {
+            enqueueOfflineActionSafe("tambahWarga", {no: cleanNo, nama: cleanNama, kelompok: normKlp, mulaiBulan: normMulai});
+            tampilNotifikasi("Warga tersimpan di perangkat lokal & akan disinkronkan saat koneksi stabil.");
+          }
         });
-      }
-      else { isModalBusy = false; tampilNotifikasi("No Rumah dan Nama harus diisi!"); }
+      } else { tampilNotifikasi("No Rumah dan Nama wajib diisi!"); }
     }
   });
 }
 
-function bukaModalEditWarga(oldNo, oldNama) {
-  const existingWarga = Array.isArray(globalData.warga) ? globalData.warga.find(w => String(w.no) === String(oldNo)) : null;
-  const currentKlp = existingWarga ? getKelompokWarga(existingWarga) : activeWargaKelompok;
-  const currentMulai = (existingWarga && getMulaiBulanWarga(existingWarga)) || getBulanSekarangKey();
-  tampilNotifikasi("Perbarui data warga:", "Edit Data Warga", {
+function bukaModalEditWarga(no, nama) {
+  const existingW = Array.isArray(globalData.warga) ? globalData.warga.find(x => String(x.no) === String(no)) : null;
+  const currentKlp = getKelompokWarga(existingW);
+  const currentMulai = getMulaiBulanWarga(existingW) || getBulanSekarangKey();
+  tampilNotifikasi("Edit data warga No. " + no + ":", "Edit Warga", {
     isInput: true,
-    label1: "Ubah No Rumah:",
-    val1: oldNo,
-    label2: "Ubah Nama Warga:",
-    val2: oldNama,
+    label1: "No Rumah Baru:",
+    val1: no,
+    label2: "Nama Warga Baru:",
+    val2: nama,
     select3: { label: "Kelompok Warga:", val: currentKlp },
-    month4: { label: "Mulai Bulan Iuran Aktif:", val: currentMulai },
+    month4: { label: "Mulai Dihitung Iuran Dari Bulan:", val: currentMulai },
     showBatal: true,
-    btnText: "Update Data",
+    btnText: "Simpan Perubahan",
     btnColor: "#FF9800",
-    onConfirm: function(newNo, newNm, newKlp, newMulaiBln) {
-      if(newNo && newNm) {
-        const chosenKlp = normalizeKelompokWarga(newKlp || currentKlp);
-        const chosenMulai = normalisasiMulaiBulan(newMulaiBln, currentMulai);
+    onConfirm: function(noBaru, namaBaru, kelompokBaru, mulaiBaru) {
+      if(noBaru && namaBaru) {
+        const cleanNoBaru = noBaru.trim();
+        const cleanNamaBaru = namaBaru.trim();
+        const normKlp = normalizeKelompokWarga(kelompokBaru || currentKlp);
+        const normMulai = normalisasiMulaiBulan(mulaiBaru, currentMulai);
         tutupNotifikasi();
-        if (String(oldNo) !== String(newNo.trim())) {
-          const map = getKelompokMap();
-          delete map[String(oldNo).trim()];
-          safeStorageSet(WARGA_KELOMPOK_MAP_KEY, JSON.stringify(map));
-          const mMap = getMulaiBulanMap();
-          delete mMap[String(oldNo).trim()];
-          safeStorageSet(WARGA_MULAI_BULAN_MAP_KEY, JSON.stringify(mMap));
+        simpanKelompokLokalKeGlobalData(cleanNoBaru, cleanNamaBaru, normKlp, normMulai);
+        activeWargaKelompok = normKlp;
+        renderWarga();
+
+        if (!navigator.onLine) {
+          enqueueOfflineActionSafe("editWarga", {noLama: no, noBaru: cleanNoBaru, namaBaru: cleanNamaBaru, kelompok: normKlp, mulaiBulan: normMulai});
+          tampilNotifikasi("Perubahan warga tersimpan offline & akan disinkronkan saat online.");
+          return;
         }
-        simpanKelompokLokalKeGlobalData(newNo.trim(), newNm.trim(), chosenKlp, chosenMulai);
-        activeWargaKelompok = chosenKlp;
-        callServer("updateWarga", {oldNo: oldNo, newNo: newNo.trim(), newNama: newNm.trim(), kelompok: chosenKlp, mulaiBulan: chosenMulai}, d => {
-          if(d && !d.error) {
-            globalData = normalisasiDataServer(d);
-            simpanKelompokLokalKeGlobalData(newNo.trim(), newNm.trim(), chosenKlp, chosenMulai);
-          }
+        callServer("editWarga", {noLama: no, noBaru: cleanNoBaru, namaBaru: cleanNamaBaru, kelompok: normKlp, mulaiBulan: normMulai}, d => {
+          if(d && !d.error) { globalData = normalisasiDataServer(d); }
+          simpanKelompokLokalKeGlobalData(cleanNoBaru, cleanNamaBaru, normKlp, normMulai);
           renderWarga();
-          tampilNotifikasi("Data warga diperbarui!");
+          tampilNotifikasi("Data warga berhasil diperbarui!");
+        }, {
+          onError: () => {
+            enqueueOfflineActionSafe("editWarga", {noLama: no, noBaru: cleanNoBaru, namaBaru: cleanNamaBaru, kelompok: normKlp, mulaiBulan: normMulai});
+            tampilNotifikasi("Perubahan tersimpan di perangkat lokal & akan disinkronkan saat koneksi stabil.");
+          }
         });
       }
     }
@@ -4240,98 +4317,137 @@ function bukaModalEditWarga(oldNo, oldNama) {
 }
 
 function konfirmasiHapusWarga(no) {
-  tampilNotifikasi(`Apakah Anda yakin ingin menghapus data warga dengan No Rumah ${no}? Transaksi yang terhubung juga akan terhapus.`, "Hapus Data Warga", {
+  tampilNotifikasi("Yakin hapus data warga No. " + no + "?", "Hapus Warga", {
     isPengaman: true,
-    pengamanText: "<b>🛡️ NOTIVE PENGAMAN:</b> Menghapus warga juga berdampak pada riwayat transaksi yang terhubung.",
-    isInput: false, showBatal: true, btnText: "Ya, Hapus", btnColor: "#C62828",
+    pengamanText: "<b>🛡️ NOTIVE PENGAMAN:</b> Pastikan data warga sudah tepat sebelum dihapus dari daftar.",
+    showBatal: true, btnText: "Ya, Hapus", btnColor: "#C62828",
     onConfirm: function() {
       tutupNotifikasi();
-      const map = getKelompokMap();
-      delete map[String(no).trim()];
-      safeStorageSet(WARGA_KELOMPOK_MAP_KEY, JSON.stringify(map));
-      const mMap = getMulaiBulanMap();
-      delete mMap[String(no).trim()];
-      safeStorageSet(WARGA_MULAI_BULAN_MAP_KEY, JSON.stringify(mMap));
-      callServer("hapusWarga", {no:no}, d => {
+      if (Array.isArray(globalData.warga)) {
+        globalData.warga = globalData.warga.filter(w => String(w.no) !== String(no));
+        const map = getKelompokMap();
+        delete map[String(no).trim()];
+        safeStorageSet(WARGA_KELOMPOK_MAP_KEY, JSON.stringify(map));
+        const mulaiMap = getMulaiBulanMap();
+        delete mulaiMap[String(no).trim()];
+        safeStorageSet(WARGA_MULAI_BULAN_MAP_KEY, JSON.stringify(mulaiMap));
+        simpanSnapshotAkunEmail(currentUserEmail, globalData);
+        renderWarga();
+      }
+      if (!navigator.onLine) {
+        enqueueOfflineActionSafe("hapusWarga", {no: no});
+        tampilNotifikasi("Penghapusan warga tersimpan offline & akan disinkronkan saat online.");
+        return;
+      }
+      callServer("hapusWarga", {no: no}, d => {
         if(d && !d.error) { globalData = normalisasiDataServer(d); simpanSnapshotAkunEmail(currentUserEmail, globalData); }
         renderWarga();
+        tampilNotifikasi("Warga berhasil dihapus!");
+      }, {
+        onError: () => {
+          enqueueOfflineActionSafe("hapusWarga", {no: no});
+          tampilNotifikasi("Penghapusan tersimpan di perangkat lokal & akan disinkronkan saat koneksi stabil.");
+        }
       });
     }
   });
 }
 
+function renderScanManualList() { filterCariManual(); }
+function filterCariManual() {
+  let q = document.getElementById('inputCariManual').value.toLowerCase(); let resDiv = document.getElementById('hasilCariManual'); let h = "";
+  if(globalData.warga) {
+    let f = globalData.warga.filter(w => w.nama.toLowerCase().includes(q) || w.no.toString().toLowerCase().includes(q));
+    if(f.length > 0) {
+      f.forEach(w => {
+        h += `<div style="padding:10px; border-bottom:1px solid #eee; cursor:pointer; display:flex; justify-content:space-between; align-items:center;" onclick="tampilProfilWarga('${escapeHTML(w.no)}')">
+          <div><b>${escapeHTML(w.no)}</b> - ${escapeHTML(w.nama)}<br>${badgeKelompokWargaHTML(getKelompokWarga(w))}</div>
+          <span style="color:#1565C0; font-weight:bold; font-size:12px;">Lihat Profil &gt;</span>
+        </div>`;
+      });
+    } else h = "<div style='color:#888; text-align:center; padding:15px;'>Warga tidak ditemukan.</div>";
+  }
+  resDiv.innerHTML = h;
+}
+
 function renderRekapLengkap() {
-  let h = "";
+  let lHtml = "";
   if(globalData.riwayat && globalData.riwayat.length > 0) {
-    globalData.riwayat.slice().reverse().forEach(r => { 
+    globalData.riwayat.slice().reverse().forEach(r => {
+      let col = r.jenis === 'Keluar' ? '#C62828' : '#2E7D32';
+      let lbl = r.jenis === 'Keluar' ? 'Keluar' : 'Masuk';
       let keyId = r.baris || r.id;
-      let katBaku = formatLabelKategoriBaku(r.kategori);
       let btnAdmin = isPublicMode ? "" : `
         <div style="margin-top:4px; text-align:right;">
           <button class="btn-aksi-sm btn-edit-sm" onclick="bukaFormEditTrx('${escapeHTML(keyId)}')">Edit</button>
           <button class="btn-aksi-sm btn-del-sm" onclick="hapusTrx('${escapeHTML(keyId)}')">Hapus</button>
         </div>`;
-      h += `<div class="trx-item">
-        <b>${escapeHTML(r.tanggal)}</b> - [${escapeHTML(katBaku)}] ${escapeHTML(r.noRumah)} (${escapeHTML(r.warga)})<br>
-        ${escapeHTML(r.uraian)}: <b>Rp ${(Math.abs(Number(r.nominalAsli))||0).toLocaleString('id-ID')}</b>
+      lHtml += `<div class="trx-item">
+        <div style="display:flex; justify-content:space-between;"><span><b>${escapeHTML(r.tanggal)}</b> [${escapeHTML(formatLabelKategoriBaku(r.kategori))}]</span><span style="color:${col}; font-weight:bold;">Rp ${(Math.abs(Number(r.nominalAsli))||0).toLocaleString('id-ID')}</span></div>
+        <div style="font-size:12px; color:#555;">${r.warga ? escapeHTML(r.noRumah) + " - " + escapeHTML(r.warga) + " | " : ""}${escapeHTML(r.uraian)}</div>
+        <div style="font-size:10px; color:${col};">${lbl}</div>
         ${btnAdmin}
-      </div>`; 
+      </div>`;
     });
   }
-  document.getElementById('listRiwayatLengkap').innerHTML = h || "Belum ada riwayat.";
+  document.getElementById('listRiwayatLengkap').innerHTML = lHtml || "Belum ada transaksi.";
 }
 
-function renderScanManualList() {
-  let q = document.getElementById('inputCariManual').value.toLowerCase().trim(); let h = "";
-  if(globalData.warga) {
-    globalData.warga.filter(w => w.nama.toLowerCase().includes(q) || w.no.toString().toLowerCase().includes(q)).forEach(w => {
-      h += `<div style="padding:10px; border-bottom:1px solid #eee; cursor:pointer;" onclick="tampilProfilWarga('${escapeHTML(w.no)}')"><b>${escapeHTML(w.no)}</b> - ${escapeHTML(w.nama)} ${badgeKelompokWargaHTML(getKelompokWarga(w))}</div>`;
-    });
-  }
-  document.getElementById('hasilCariManual').innerHTML = h || "Tidak ditemukan.";
-}
-function filterCariManual() { renderScanManualList(); }
-
-function initCetakQRView(presetSingleNo = null) {
-  const semuaWarga = Array.isArray(globalData.warga) ? globalData.warga : [];
+function initCetakQRView(presetNo = null) {
+  const wargaList = Array.isArray(globalData.warga) ? globalData.warga : [];
   const selPersonil = document.getElementById('qrSelectPersonil');
-  const inpDari = document.getElementById('qrRangeDari');
-  const inpSampai = document.getElementById('qrRangeSampai');
-  const chipsWrap = document.getElementById('qrPresetChips');
-
   if (selPersonil) {
-    selPersonil.innerHTML = `<option value="">-- Pilih Warga --</option>` + semuaWarga.map((w, idx) =>
-      `<option value="${escapeHTML(String(w.no))}">#${idx + 1} • No. ${escapeHTML(String(w.no))} - ${escapeHTML(w.nama)}</option>`
+    selPersonil.innerHTML = `<option value="">-- Pilih Warga --</option>` + wargaList.map(w =>
+      `<option value="${escapeHTML(String(w.no))}">No. ${escapeHTML(String(w.no))} - ${escapeHTML(String(w.nama))}</option>`
     ).join('');
   }
 
-  if (chipsWrap) {
-    const total = semuaWarga.length;
-    const chips = [];
-    if (total > 0) {
-      chips.push({ label: `1-${Math.min(5, total)}`, dari: "1", sampai: String(Math.min(5, total)) });
-      if (total > 5) chips.push({ label: `6-${Math.min(10, total)}`, dari: "6", sampai: String(Math.min(10, total)) });
-      if (total > 10) chips.push({ label: `11-${Math.min(20, total)}`, dari: "11", sampai: String(Math.min(20, total)) });
-      chips.push({ label: `Semua (1-${total})`, dari: "1", sampai: String(total) });
-    }
-    chipsWrap.innerHTML = chips.map(c =>
-      `<button type="button" class="qr-chip-btn" onclick="terapkanPresetRentangQR('${c.dari}','${c.sampai}')">Rentang ${c.label}</button>`
-    ).join('');
-  }
+  renderPresetRentangQR(wargaList.length);
 
-  if (presetSingleNo) {
+  if (presetNo) {
     setQrFilterMode('personil', false);
-    if (selPersonil) selPersonil.value = String(presetSingleNo);
+    if (selPersonil) selPersonil.value = String(presetNo);
+    const inpDari = document.getElementById('qrRangeDari');
+    const inpSampai = document.getElementById('qrRangeSampai');
     if (inpDari) inpDari.value = "";
     if (inpSampai) inpSampai.value = "";
   } else {
     setQrFilterMode('semua', false);
-    if (selPersonil) selPersonil.value = "";
-    if (inpDari) inpDari.value = "";
-    if (inpSampai) inpSampai.value = "";
   }
 
   terapkanLayoutCetakQR();
+  renderCetakQR();
+}
+
+function renderPresetRentangQR(totalWarga) {
+  const wrap = document.getElementById('qrPresetChips');
+  if (!wrap) return;
+  if (!totalWarga || totalWarga <= 0) {
+    wrap.innerHTML = "";
+    return;
+  }
+  const chunks = [
+    [1, 10],
+    [11, 20],
+    [21, 30],
+    [31, 50]
+  ];
+  let html = "";
+  chunks.forEach(([start, end]) => {
+    if (start <= totalWarga) {
+      const actualEnd = Math.min(end, totalWarga);
+      html += `<button type="button" class="qr-chip-btn" onclick="terapkanPresetRentangQR(${start}, ${actualEnd})">Urutan ${start}–${actualEnd}</button>`;
+    }
+  });
+  wrap.innerHTML = html;
+}
+
+function terapkanPresetRentangQR(dari, sampai) {
+  setQrFilterMode('rentang', false);
+  const inpDari = document.getElementById('qrRangeDari');
+  const inpSampai = document.getElementById('qrRangeSampai');
+  if (inpDari) inpDari.value = String(dari);
+  if (inpSampai) inpSampai.value = String(sampai);
   renderCetakQR();
 }
 
@@ -4353,181 +4469,169 @@ function setQrFilterMode(mode, shouldRender = true) {
   if (shouldRender) renderCetakQR();
 }
 
-function terapkanPresetRentangQR(dari, sampai) {
-  const inpDari = document.getElementById('qrRangeDari');
-  const inpSampai = document.getElementById('qrRangeSampai');
-  if (inpDari) inpDari.value = dari;
-  if (inpSampai) inpSampai.value = sampai;
-  renderCetakQR();
-}
-
-function getFilteredWargaForQR() {
-  const semuaWarga = Array.isArray(globalData.warga) ? globalData.warga : [];
-  if (semuaWarga.length === 0) return [];
-
-  if (qrFilterMode === 'personil') {
-    const sel = document.getElementById('qrSelectPersonil');
-    const chosenNo = sel ? String(sel.value || '').trim() : '';
-    if (!chosenNo) return [];
-    return semuaWarga.filter(w => String(w.no).trim() === chosenNo);
-  }
-
-  if (qrFilterMode === 'rentang') {
-    const inpDari = document.getElementById('qrRangeDari');
-    const inpSampai = document.getElementById('qrRangeSampai');
-    const rawDari = inpDari ? String(inpDari.value || '').trim() : '';
-    const rawSampai = inpSampai ? String(inpSampai.value || '').trim() : '';
-
-    if (!rawDari && !rawSampai) return semuaWarga;
-
-    const numDari = parseInt(rawDari.replace(/\D+/g, ''), 10);
-    const numSampai = parseInt(rawSampai.replace(/\D+/g, ''), 10);
-
-    if (!isNaN(numDari) && !isNaN(numSampai)) {
-      const lo = Math.min(numDari, numSampai);
-      const hi = Math.max(numDari, numSampai);
-      return semuaWarga.filter((w, idx) => {
-        const urutan = idx + 1;
-        const noNum = parseInt(String(w.no).replace(/\D+/g, ''), 10);
-        const matchNo = !isNaN(noNum) && noNum >= lo && noNum <= hi;
-        const matchUrutan = urutan >= lo && urutan <= hi;
-        return matchNo || matchUrutan;
-      });
-    }
-
-    const dariLow = rawDari.toLowerCase();
-    const sampaiLow = rawSampai.toLowerCase();
-    return semuaWarga.filter(w => {
-      const noStr = String(w.no).toLowerCase();
-      if (dariLow && sampaiLow) return noStr >= dariLow && noStr <= sampaiLow;
-      if (dariLow) return noStr.includes(dariLow);
-      if (sampaiLow) return noStr.includes(sampaiLow);
-      return true;
-    });
-  }
-
-  return semuaWarga;
-}
-
-function getSelectedQrLayout() {
+function getLayoutCetakQR() {
   const sel = document.getElementById('qrLayoutSelect');
   return sel ? sel.value : 'auto';
 }
 
 function terapkanLayoutCetakQR() {
-  const layout = getSelectedQrLayout();
+  const layout = getLayoutCetakQR();
   const container = document.getElementById('cetakQRContainer');
   const badge = document.getElementById('qrLayoutBadge');
+  if (!container) return;
+
+  container.classList.remove('layout-auto', 'layout-a4', 'layout-hemat', 'layout-thermal');
+  container.classList.add('layout-' + layout);
 
   document.body.classList.remove('print-layout-thermal', 'print-layout-a4', 'print-layout-hemat');
-
-  if (container) {
-    container.classList.remove('layout-auto', 'layout-a4', 'layout-hemat', 'layout-thermal');
-    container.classList.add('layout-' + layout);
-  }
-
   if (layout === 'thermal') {
     document.body.classList.add('print-layout-thermal');
-    if (badge) badge.textContent = 'Mode: Thermal 58mm';
+    if (badge) badge.textContent = "Mode: Thermal 58mm";
   } else if (layout === 'a4') {
     document.body.classList.add('print-layout-a4');
-    if (badge) badge.textContent = 'Mode: A4 / PDF (4 Kolom)';
+    if (badge) badge.textContent = "Mode: A4 / PDF 4 Kolom";
   } else if (layout === 'hemat') {
     document.body.classList.add('print-layout-hemat');
-    if (badge) badge.textContent = 'Mode: Super Hemat';
+    if (badge) badge.textContent = "Mode: Kompak Hemat";
   } else {
-    if (badge) badge.textContent = 'Mode: Otomatis';
+    if (badge) badge.textContent = "Mode: Otomatis";
   }
 }
 
+function dapatkanDaftarWargaTersaringQR() {
+  const wargaList = Array.isArray(globalData.warga) ? globalData.warga : [];
+  if (wargaList.length === 0) return [];
+
+  if (qrFilterMode === 'personil') {
+    const sel = document.getElementById('qrSelectPersonil');
+    const chosenNo = sel ? String(sel.value || "").trim() : "";
+    if (!chosenNo) return [];
+    return wargaList.filter(w => String(w.no).trim() === chosenNo);
+  }
+
+  if (qrFilterMode === 'rentang') {
+    const inpDari = document.getElementById('qrRangeDari');
+    const inpSampai = document.getElementById('qrRangeSampai');
+    const dariRaw = inpDari ? inpDari.value.trim() : "";
+    const sampaiRaw = inpSampai ? inpSampai.value.trim() : "";
+
+    if (!dariRaw && !sampaiRaw) return wargaList;
+
+    const dariNum = Number(dariRaw);
+    const sampaiNum = Number(sampaiRaw);
+    const isNumericRange = dariRaw !== "" && sampaiRaw !== "" && !Number.isNaN(dariNum) && !Number.isNaN(sampaiNum);
+
+    if (isNumericRange) {
+      const minVal = Math.min(dariNum, sampaiNum);
+      const maxVal = Math.max(dariNum, sampaiNum);
+
+      const matchedByNo = wargaList.filter(w => {
+        const n = parseInt(String(w.no).replace(/\D+/g, ''), 10);
+        return !Number.isNaN(n) && n >= minVal && n <= maxVal;
+      });
+      if (matchedByNo.length > 0) return matchedByNo;
+
+      const startIdx = Math.max(0, minVal - 1);
+      const endIdx = Math.min(wargaList.length, maxVal);
+      return startIdx < endIdx ? wargaList.slice(startIdx, endIdx) : [];
+    }
+
+    const fromKey = dariRaw.toLowerCase();
+    const toKey = sampaiRaw.toLowerCase();
+    return wargaList.filter((w, idx) => {
+      const noStr = String(w.no).toLowerCase();
+      const urutStr = String(idx + 1);
+      const okFrom = !fromKey || noStr >= fromKey || urutStr >= fromKey;
+      const okTo = !toKey || noStr <= toKey || urutStr <= toKey;
+      return okFrom && okTo;
+    });
+  }
+
+  return wargaList;
+}
+
 function renderCetakQR() {
-  const listWarga = getFilteredWargaForQR();
+  terapkanLayoutCetakQR();
+  const list = dapatkanDaftarWargaTersaringQR();
+  const container = document.getElementById('cetakQRContainer');
   const countInfo = document.getElementById('qrCountInfo');
-  const totalSemua = Array.isArray(globalData.warga) ? globalData.warga.length : 0;
+  if (!container) return;
 
   if (countInfo) {
-    countInfo.textContent = `${listWarga.length} dari ${totalSemua} QR siap dicetak`;
+    countInfo.textContent = `${list.length} QR dipilih`;
   }
 
-  let h = "";
-  if (listWarga.length > 0) {
-    listWarga.forEach(w => {
-      let qrUrl = "https://quickchart.io/qr?text=" + encodeURIComponent(w.no) + "&size=150";
-      h += `<div class="cetak-card">
-              <div class="c-nama">${escapeHTML(w.nama)}</div>
-              <div class="c-no">No. ${escapeHTML(w.no)}</div>
-              <img src="${qrUrl}" alt="QR ${escapeHTML(w.no)}">
-              <div class="c-sub">Scan Profil Kas RT</div>
-              <div class="c-batas"></div>
-            </div>`;
-    });
-  } else {
-    h = `<div style="grid-column:1/-1; text-align:center; padding:24px; color:#666; font-size:13px;">Tidak ada warga yang cocok dengan filter cetak QR saat ini.</div>`;
+  if (list.length === 0) {
+    container.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:18px; color:#777; font-size:12px;">Tidak ada warga yang sesuai filter QR. Pilih warga atau atur rentang ulang.</div>`;
+    return;
   }
-  document.getElementById('cetakQRContainer').innerHTML = h;
+
+  const isThermal = getLayoutCetakQR() === 'thermal';
+  let h = "";
+  list.forEach(w => {
+    const qrUrl = "https://quickchart.io/qr?text=" + encodeURIComponent(w.no) + "&size=180";
+    h += `<div class="cetak-card">
+      <div class="c-nama">${escapeHTML(w.nama)}</div>
+      <div class="c-no">No: ${escapeHTML(String(w.no))}</div>
+      <img src="${qrUrl}" alt="QR ${escapeHTML(String(w.no))}">
+      <div class="c-sub">${isThermal ? 'Kas RT • Scan QR' : 'QR Kas RT • Scan Bayar'}</div>
+      <div class="c-batas">- - - - - - - - - - - - - -</div>
+    </div>`;
+  });
+  container.innerHTML = h;
 }
 
 function eksekusiPrintQR() {
   terapkanLayoutCetakQR();
-  renderCetakQR();
-  setTimeout(() => {
-    window.print();
-  }, 150);
+  const list = dapatkanDaftarWargaTersaringQR();
+  if (list.length === 0) {
+    return tampilNotifikasi("Pilih minimal 1 warga atau atur rentang QR terlebih dahulu sebelum mencetak.");
+  }
+  window.print();
 }
 
 function kirimOTPLupaPin() {
-  let em = document.getElementById('inputLupaEmail').value.trim();
-  if(!em || !em.includes("@")) return tampilNotifikasi("Masukkan alamat email yang valid!");
+  let em = document.getElementById('inputLupaEmail').value.trim(); if(!em || !em.includes("@")) return tampilNotifikasi("Masukkan email pengurus yang valid!");
   autoPulihkanDariEmailTerdaftar(em, true);
   setButtonBusy('btnKirimOTP', true, "Mengirim...");
-  callServer("kirimKodeOTP", {email: em}, res => {
+  callServer("kirimOTPLupaPin", {email: em}, res => {
     setButtonBusy('btnKirimOTP', false);
     if(res && res.success) {
       resetTargetEmail = em;
-      document.getElementById('lblEmailReset').innerText = escapeHTML(em);
+      document.getElementById('lblEmailReset').innerText = em;
+      tampilNotifikasi("Kode OTP 4 digit telah dikirim ke email " + em + "!");
       gantiView('verifikasiOTP');
-      tampilNotifikasi(res.msg || "Kode OTP sudah dikirim ke email Anda.");
     } else {
-      tampilNotifikasi(res && res.msg ? res.msg : "Gagal mengirim kode OTP.");
+      tampilNotifikasi(res && res.msg ? res.msg : "Gagal mengirim OTP. Periksa email terdaftar.");
     }
   }, {
     requireOnline: true,
-    onError: () => { setButtonBusy('btnKirimOTP', false); tampilNotifikasi("Gagal menghubungi server OTP. Coba lagi."); }
+    onError: () => { setButtonBusy('btnKirimOTP', false); tampilNotifikasi("Gagal mengirim OTP. Periksa koneksi internet."); }
   });
 }
 
 function verifikasiDanResetPIN() {
-  let otp = document.getElementById('inputOTP').value.trim();
-  let newPin = document.getElementById('inputPinBaru').value.trim();
-  if(!otp || !newPin) return tampilNotifikasi("Kode OTP dan PIN baru wajib diisi!");
-  if(newPin.length < 4) return tampilNotifikasi("PIN baru minimal 4 karakter!");
-  setButtonBusy('btnSimpanPINBaru', true, "Memulihkan...");
-  callServer("verifikasiOTPResetPIN", {email: resetTargetEmail, otp: otp, newPin: newPin}, res => {
+  let otp = document.getElementById('inputOTP').value.trim(); let pinBaru = document.getElementById('inputPinBaru').value.trim();
+  if(otp.length !== 4) return tampilNotifikasi("Kode OTP harus 4 digit!"); if(pinBaru.length < 4) return tampilNotifikasi("PIN minimal 4 karakter!");
+  setButtonBusy('btnSimpanPINBaru', true, "Menyimpan...");
+  callServer("verifikasiDanResetPIN", {email: resetTargetEmail, otp: otp, pinBaru: pinBaru}, res => {
     setButtonBusy('btnSimpanPINBaru', false);
     if(res && res.success) {
-      setAttemptState({ count: 0, lockUntil: 0 });
       currentUserEmail = resetTargetEmail;
       sessionStorage.setItem('kas_rt_admin_session_active', '1');
+      openedLoginFromPublic = false;
+      setModePublikUI(false);
       safeStorageSet('kas_rt_admin_email', resetTargetEmail);
-      safeStorageSet('kas_rt_admin_pin', newPin);
-      if (res.data && typeof res.data === 'object' && !res.data.error) {
-        globalData = normalisasiDataServer(res.data);
-      } else {
-        const snap = muatSnapshotAkunEmail(resetTargetEmail);
-        if (snap) globalData = snap;
-      }
-      simpanSnapshotAkunEmail(resetTargetEmail, globalData);
-      sinkronkanInputSettingIuran();
-      tampilNotifikasi("PIN berhasil direset & data akun dipulihkan! Silakan masuk dengan PIN baru.");
-      document.getElementById('inputLoginEmail').value = resetTargetEmail;
-      document.getElementById('inputLoginPin').value = "";
-      gantiView('login');
+      safeStorageSet('kas_rt_admin_pin', pinBaru);
+      document.getElementById('lblAkunAktif').innerText = escapeHTML(resetTargetEmail);
+      tampilNotifikasi("PIN berhasil diperbarui & data akun dipulihkan!");
+      loadAppData(resetTargetEmail);
     } else {
       tampilNotifikasi(res && res.msg ? res.msg : "Kode OTP salah atau kadaluarsa!");
     }
   }, {
     requireOnline: true,
-    onError: () => { setButtonBusy('btnSimpanPINBaru', false); tampilNotifikasi("Gagal verifikasi OTP. Coba lagi."); }
+    onError: () => { setButtonBusy('btnSimpanPINBaru', false); tampilNotifikasi("Gagal mereset PIN. Periksa koneksi internet."); }
   });
 }
 </script>
