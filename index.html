@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>Kas RT Mobile - v1.4.9</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --accent: #0d9488;
+      --bg-soft: #f1f5f9;
+      --card-radius: 14px;
+    }
+    body {
+      background-color: var(--bg-soft);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      padding-bottom: 84px;
+      color: #1e293b;
+    }
+    .app-header {
+      background: linear-gradient(135deg, var(--primary) 0%, #134e4a 100%);
+      color: #fff;
+      padding: 16px 16px 22px;
+      border-bottom-left-radius: 20px;
+      border-bottom-right-radius: 20px;
+      box-shadow: 0 6px 18px rgba(15, 118, 110, 0.22);
+    }
+    .version-badge {
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      font-size: 0.72rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .stat-card {
+      border: none;
+      border-radius: var(--card-radius);
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+      background: #fff;
+    }
+    .section-card {
+      border: none;
+      border-radius: var(--card-radius);
+      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      background: #fff;
+      margin-bottom: 14px;
+    }
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border-top: 1px solid #e2e8f0;
+      z-index: 1030;
+      box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+    }
+    .bottom-nav .nav-btn {
+      border: none;
+      background: transparent;
+      color: #64748b;
+      font-size: 0.72rem;
+      padding: 8px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      width: 100%;
+    }
+    .bottom-nav .nav-btn.active {
+      color: var(--primary);
+      font-weight: 700;
+    }
+    .bottom-nav .nav-btn i {
+      font-size: 1.15rem;
+    }
+    .toast-container {
+      z-index: 2000;
+    }
+    .app-footer {
+      text-align: center;
+      font-size: 0.78rem;
+      color: #64748b;
+      margin-top: 18px;
+      padding: 8px 12px;
+    }
+    .nominal-masuk { color: #059669; font-weight: 700; }
+    .nominal-keluar { color: #dc2626; font-weight: 700; }
+    .table-sm td, .table-sm th { vertical-align: middle; font-size: 0.84rem; }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <header class="app-header">
+    <div class="container-fluid px-2" style="max-width: 920px;">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <h5 class="mb-0 fw-bold"><i class="bi bi-wallet2 me-1"></i>Kas RT Mobile</h5>
+            <span id="versionLabel" class="version-badge" title="Klik 5x untuk akses cepat admin">v1.4.9</span>
+          </div>
+          <div id="headerAlamat" class="small text-white-50 mt-1">
+            <i class="bi bi-geo-alt-fill me-1"></i>Lingkungan RT / RW
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span id="syncStatusBadge" class="badge bg-light text-dark rounded-pill px-2 py-1" style="font-size:0.72rem;">
+            <i class="bi bi-cloud-check me-1"></i>Siap
+          </span>
+          <button id="btnAuthAction" type="button" class="btn btn-sm btn-light rounded-pill fw-semibold px-3" onclick="openLoginModal()">
+            <i class="bi bi-lock-fill me-1"></i><span id="authBtnText">Login</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="activeAccountBar" class="mt-2 small text-white-50 d-none">
+        Akun aktif: <strong id="activeAccountEmail" class="text-white">-</strong>
+        <button type="button" class="btn btn-link btn-sm text-white p-0 ms-2 text-decoration-underline" onclick="triggerRestoreCurrentEmail()">
+          Restore Data
+        </button>
+        <button type="button" class="btn btn-link btn-sm text-warning p-0 ms-2 text-decoration-none" onclick="logoutAccount()">
+          Keluar
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="container-fluid px-2 mt-3" style="max-width: 920px;">
+
+    <!-- Ringkasan Saldo -->
+    <div class="row g-2 mb-3">
+      <div class="col-4">
+        <div class="card stat-card p-2 p-sm-3">
+          <div class="text-muted" style="font-size:0.74rem;">Saldo Kas</div>
+          <div id="statSaldo" class="fw-bold text-dark fs-6 fs-sm-5 mt-1">Rp 0</div>
+        </div>
+      </div>
+      <div class="col-4">
+        <div class="card stat-card p-2 p-sm-3">
+          <div class="text-muted" style="font-size:0.74rem;">Pemasukan</div>
+          <div id="statMasuk" class="fw-bold text-success fs-6 fs-sm-5 mt-1">Rp 0</div>
+        </div>
+      </div>
+      <div class="col-4">
+        <div class="card stat-card p-2 p-sm-3">
+          <div class="text-muted" style="font-size:0.74rem;">Pengeluaran</div>
+          <div id="statKeluar" class="fw-bold text-danger fs-6 fs-sm-5 mt-1">Rp 0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 1: RIWAYAT & INPUT TRANSAKSI -->
+    <section id="tab-kas" class="tab-pane-section">
+      <div class="card section-card p-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="fw-bold mb-0"><i class="bi bi-plus-circle me-1 text-teal"></i>Catat Transaksi Kas</h6>
+          <span id="formTrxModeLabel" class="badge bg-secondary-subtle text-dark">Input Baru</span>
+        </div>
+
+        <form id="formTransaksi" onsubmit="handleSubmitTransaksi(event)">
+          <input type="hidden" id="trxEditId" value="" />
+          <div class="row g-2">
+            <div class="col-6 col-sm-4">
+              <label class="form-label small mb-1">Tanggal</label>
+              <input type="date" id="trxTanggal" class="form-control form-control-sm" required />
+            </div>
+            <div class="col-6 col-sm-4">
+              <label class="form-label small mb-1">Jenis</label>
+              <select id="trxJenis" class="form-select form-select-sm" onchange="applyAutoTarifFromContext()">
+                <option value="Masuk">Masuk</option>
+                <option value="Keluar">Keluar</option>
+              </select>
+            </div>
+            <div class="col-12 col-sm-4">
+              <label class="form-label small mb-1">Kategori</label>
+              <select id="trxKategori" class="form-select form-select-sm" onchange="applyAutoTarifFromContext()"></select>
+            </div>
+
+            <div class="col-6 col-sm-6">
+              <label class="form-label small mb-1">Warga / No. Rumah</label>
+              <select id="trxWargaSelect" class="form-select form-select-sm" onchange="onWargaSelectChange()">
+                <option value="">-- Umum / Non-Warga --</option>
+              </select>
+            </div>
+            <div class="col-6 col-sm-6">
+              <label class="form-label small mb-1">Nominal (Rp)</label>
+              <input type="number" id="trxNominal" class="form-control form-control-sm" min="0" step="100" required />
+            </div>
+
+            <div class="col-12">
+              <label class="form-label small mb-1">Uraian / Keterangan</label>
+              <input type="text" id="trxUraian" class="form-control form-control-sm" placeholder="Contoh: Iuran bulanan Desember / Pembelian lampu jalan" required />
+            </div>
+          </div>
+
+          <div class="d-flex gap-2 mt-3">
+            <button id="btnSimpanTrx" type="submit" class="btn btn-primary btn-sm px-4 fw-semibold" style="background:var(--primary);border-color:var(--primary);">
+              <i class="bi bi-check2-circle me-1"></i>Simpan Transaksi
+            </button>
+            <button id="btnBatalEditTrx" type="button" class="btn btn-outline-secondary btn-sm d-none" onclick="resetFormTransaksi()">
+              Batal Edit
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card section-card p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h6 class="fw-bold mb-0"><i class="bi bi-clock-history me-1"></i>Riwayat Kas</h6>
+          <div class="d-flex gap-2">
+            <select id="filterJenis" class="form-select form-select-sm" style="width:auto;" onchange="renderRiwayat()">
+              <option value="">Semua Jenis</option>
+              <option value="Masuk">Masuk</option>
+              <option value="Keluar">Keluar</option>
+            </select>
+            <select id="filterKategori" class="form-select form-select-sm" style="width:auto;" onchange="renderRiwayat()">
+              <option value="">Semua Kategori</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-hover mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Tanggal</th>
+                <th>Keterangan</th>
+                <th class="text-end">Nominal</th>
+                <th class="text-end" style="width:74px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="riwayatTableBody">
+              <tr><td colspan="4" class="text-center text-muted py-3">Belum ada transaksi.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DATA WARGA -->
+    <section id="tab-warga" class="tab-pane-section d-none">
+      <div class="card section-card p-3">
+        <h6 class="fw-bold mb-2"><i class="bi bi-person-plus me-1"></i><span id="wargaFormTitle">Tambah Warga</span></h6>
+        <form id="formWarga" onsubmit="handleSubmitWarga(event)">
+          <input type="hidden" id="wargaOldNo" value="" />
+          <div class="row g-2">
+            <div class="col-4 col-sm-3">
+              <label class="form-label small mb-1">No. Rumah</label>
+              <input type="text" id="wargaNo" class="form-control form-control-sm" placeholder="N-10" required />
+            </div>
+            <div class="col-8 col-sm-5">
+              <label class="form-label small mb-1">Nama Kepala Keluarga</label>
+              <input type="text" id="wargaNama" class="form-control form-control-sm" placeholder="Nama lengkap" required />
+            </div>
+            <div class="col-6 col-sm-2">
+              <label class="form-label small mb-1">Kelompok</label>
+              <select id="wargaKelompok" class="form-select form-select-sm">
+                <option value="tetap">Tetap</option>
+                <option value="tidak_tetap">Tidak Tetap</option>
+              </select>
+            </div>
+            <div class="col-6 col-sm-2">
+              <label class="form-label small mb-1">Mulai Bulan</label>
+              <input type="month" id="wargaMulaiBulan" class="form-control form-control-sm" />
+            </div>
+          </div>
+          <div class="d-flex gap-2 mt-3">
+            <button id="btnSimpanWarga" type="submit" class="btn btn-primary btn-sm px-3 fw-semibold" style="background:var(--primary);border-color:var(--primary);">
+              <i class="bi bi-save me-1"></i>Simpan Warga
+            </button>
+            <button id="btnBatalEditWarga" type="button" class="btn btn-outline-secondary btn-sm d-none" onclick="resetFormWarga()">
+              Batal
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card section-card p-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="fw-bold mb-0"><i class="bi bi-people me-1"></i>Daftar Warga (<span id="wargaCountBadge">0</span>)</h6>
+          <input type="text" id="cariWarga" class="form-control form-control-sm" style="max-width:190px;" placeholder="Cari no / nama..." oninput="renderWarga()" />
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>No.</th>
+                <th>Nama Warga</th>
+                <th>Kelompok</th>
+                <th class="text-end" style="width:74px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="wargaTableBody">
+              <tr><td colspan="4" class="text-center text-muted py-3">Belum ada data warga.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PENGATURAN & RESTORE DATA -->
+    <section id="tab-setting" class="tab-pane-section d-none">
+      <div class="card section-card p-3">
+        <h6 class="fw-bold mb-2"><i class="bi bi-cloud-arrow-down me-1 text-primary"></i>Restore Data Lama Berdasarkan Email Terdaftar</h6>
+        <p class="small text-muted mb-2">
+          Masukkan email pengurus yang sudah terdaftar untuk memulihkan data warga & riwayat kas lama secara otomatis.
+        </p>
+        <div class="row g-2 align-items-end">
+          <div class="col-12 col-sm-5">
+            <label class="form-label small mb-1">Email Terdaftar</label>
+            <input type="email" id="restoreEmailInput" class="form-control form-control-sm" placeholder="pengurus@email.com" />
+          </div>
+          <div class="col-6 col-sm-4">
+            <label class="form-label small mb-1">PIN (Opsional)</label>
+            <input type="password" id="restorePinInput" class="form-control form-control-sm" placeholder="PIN jika dikunci" />
+          </div>
+          <div class="col-6 col-sm-3">
+            <button id="btnRestoreEmail" type="button" class="btn btn-success btn-sm w-100 fw-semibold" onclick="handleRestoreByEmailClick()">
+              <i class="bi bi-arrow-counterclockwise me-1"></i>Restore Data
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card section-card p-3">
+        <h6 class="fw-bold mb-2"><i class="bi bi-sliders me-1"></i>Pengaturan Tarif & Alamat</h6>
+        <form id="formSettingIuran" onsubmit="handleSaveSetting(event)">
+          <div class="row g-2">
+            <div class="col-12">
+              <label class="form-label small mb-1">Nama / Alamat Lingkungan (Header)</label>
+              <input type="text" id="setAlamatHeader" class="form-control form-control-sm" required />
+            </div>
+            <div class="col-6">
+              <label class="form-label small mb-1">Tarif Warga Tetap (Rp)</label>
+              <input type="number" id="setIuranTetap" class="form-control form-control-sm" min="0" step="500" required />
+            </div>
+            <div class="col-6">
+              <label class="form-label small mb-1">Tarif Warga Tidak Tetap (Rp)</label>
+              <input type="number" id="setIuranTidakTetap" class="form-control form-control-sm" min="0" step="500" required />
+            </div>
+          </div>
+
+          <hr class="my-3" />
+          <div class="small fw-semibold mb-2">Tarif Default Per Kategori</div>
+          <div id="tarifKategoriContainer" class="row g-2"></div>
+
+          <div class="mt-3">
+            <button id="btnSimpanSetting" type="submit" class="btn btn-primary btn-sm px-4 fw-semibold" style="background:var(--primary);border-color:var(--primary);">
+              <i class="bi bi-check-lg me-1"></i>Simpan Pengaturan
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card section-card p-3">
+        <h6 class="fw-bold mb-2"><i class="bi bi-tags me-1"></i>Ubah Nama Kategori</h6>
+        <div class="row g-2 align-items-end">
+          <div class="col-5">
+            <label class="form-label small mb-1">Kategori Lama</label>
+            <select id="katOldSelect" class="form-select form-select-sm"></select>
+          </div>
+          <div class="col-4">
+            <label class="form-label small mb-1">Nama Baru</label>
+            <input type="text" id="katNewInput" class="form-control form-control-sm" placeholder="Nama kategori baru" />
+          </div>
+          <div class="col-3">
+            <button id="btnRenameKat" type="button" class="btn btn-outline-primary btn-sm w-100" onclick="handleRenameKategoriClick()">
+              Ubah
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card section-card p-3">
+        <h6 class="fw-bold mb-2"><i class="bi bi-shield-lock me-1"></i>Akun Pengurus & Reset PIN</h6>
+        <div class="row g-2 mb-3">
+          <div class="col-12 col-sm-5">
+            <label class="form-label small mb-1">Email Pengurus Baru</label>
+            <input type="email" id="akunNewEmail" class="form-control form-control-sm" placeholder="email.baru@domain.com" />
+          </div>
+          <div class="col-6 col-sm-4">
+            <label class="form-label small mb-1">PIN Baru (min. 4)</label>
+            <input type="password" id="akunNewPin" class="form-control form-control-sm" placeholder="PIN baru" />
+          </div>
+          <div class="col-6 col-sm-3 d-flex align-items-end">
+            <button id="btnUpdateAkun" type="button" class="btn btn-dark btn-sm w-100" onclick="handleUpdateAkunClick()">
+              Simpan Akun
+            </button>
+          </div>
+        </div>
+
+        <div class="border-top pt-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="small text-muted">Lupa PIN? Kirim kode OTP ke email pengurus.</div>
+          <button type="button" class="btn btn-outline-secondary btn-sm" onclick="openOtpModal()">
+            <i class="bi bi-envelope-check me-1"></i>Reset PIN via OTP
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="app-footer">
+      Powered by Ari GPM &bull; Kas RT Mobile v1.4.9
+    </footer>
+  </main>
+
+  <!-- Bottom Navigation -->
+  <nav class="bottom-nav">
+    <div class="container-fluid px-1" style="max-width:920px;">
+      <div class="row g-0">
+        <div class="col-4">
+          <button type="button" class="nav-btn active" data-tab="kas" onclick="switchTab('kas')">
+            <i class="bi bi-journal-text"></i>
+            <span>Kas</span>
+          </button>
+        </div>
+        <div class="col-4">
+          <button type="button" class="nav-btn" data-tab="warga" onclick="switchTab('warga')">
+            <i class="bi bi-people"></i>
+            <span>Warga</span>
+          </button>
+        </div>
+        <div class="col-4">
+          <button type="button" class="nav-btn" data-tab="setting" onclick="switchTab('setting')">
+            <i class="bi bi-gear"></i>
+            <span>Pengaturan</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Modal Login & Auto Restore -->
+  <div class="modal fade" id="loginModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 rounded-4">
+        <div class="modal-header border-0 pb-0">
+          <h6 class="modal-title fw-bold"><i class="bi bi-shield-lock me-1 text-primary"></i>Login & Restore Data</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="formLogin" onsubmit="handleLoginSubmit(event)">
+          <div class="modal-body">
+            <p class="small text-muted mb-2">
+              Masukkan email terdaftar dan PIN. Jika memakai email lama yang sudah terdaftar, data lama akan otomatis dipulihkan.
+            </p>
+            <div class="mb-2">
+              <label class="form-label small mb-1">Email Pengurus</label>
+              <input type="email" id="loginEmail" class="form-control form-control-sm" required />
+            </div>
+            <div class="mb-2">
+              <label class="form-label small mb-1">PIN</label>
+              <input type="password" id="loginPin" class="form-control form-control-sm" required />
+            </div>
+            <div class="d-flex justify-content-between align-items-center mt-2">
+              <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="openOtpModal()">
+                Lupa PIN / Kirim OTP
+              </button>
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Batal</button>
+            <button id="btnSubmitLogin" type="submit" class="btn btn-primary btn-sm px-4 fw-semibold" style="background:var(--primary);border-color:var(--primary);">
+              Masuk & Restore
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Reset PIN via OTP -->
+  <div class="modal fade" id="otpModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 rounded-4">
+        <div class="modal-header border-0 pb-0">
+          <h6 class="modal-title fw-bold"><i class="bi bi-key me-1 text-primary"></i>Reset PIN via OTP Email</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-2">
+            <label class="form-label small mb-1">Email Terdaftar</label>
+            <div class="input-group input-group-sm">
+              <input type="email" id="otpEmail" class="form-control" placeholder="email@domain.com" />
+              <button id="btnKirimOtp" type="button" class="btn btn-outline-primary" onclick="handleKirimOtpClick()">
+                Kirim OTP
+              </button>
+            </div>
+          </div>
+          <div class="row g-2 mt-1">
+            <div class="col-5">
+              <label class="form-label small mb-1">Kode OTP</label>
+              <input type="text" id="otpCodeInput" class="form-control form-control-sm" placeholder="4 digit" />
+            </div>
+            <div class="col-7">
+              <label class="form-label small mb-1">PIN Baru</label>
+              <input type="password" id="otpNewPin" class="form-control form-control-sm" placeholder="Min. 4 karakter" />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Tutup</button>
+          <button id="btnVerifOtp" type="button" class="btn btn-primary btn-sm px-3 fw-semibold" onclick="handleVerifOtpClick()">
+            Verifikasi & Ganti PIN
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Custom (Pengganti confirm()) -->
+  <div class="modal fade" id="confirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+      <div class="modal-content border-0 rounded-4">
+        <div class="modal-body text-center py-4">
+          <i class="bi bi-exclamation-triangle-fill text-warning fs-2"></i>
+          <div id="confirmModalText" class="fw-semibold mt-2 small">Yakin melanjutkan tindakan ini?</div>
+          <div class="d-flex justify-content-center gap-2 mt-3">
+            <button type="button" class="btn btn-sm btn-secondary px-3" data-bs-dismiss="modal">Batal</button>
+            <button id="confirmModalOkBtn" type="button" class="btn btn-sm btn-danger px-3">Ya, Lanjutkan</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-container position-fixed top-0 end-0 p-3">
+    <div id="appToast" class="toast align-items-center text-bg-dark border-0 rounded-3" role="alert">
+      <div class="d-flex">
+        <div id="appToastMsg" class="toast-body small">Pesan</div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    const APP_VERSION = "1.4.9";
+    const SCRIPT_URL = "GANTI_DENGAN_URL_WEB_APP_GOOGLE_APPS_SCRIPT_ANDA";
+    const STORAGE_KEY = "KAS_RT_MOBILE_STATE_V149";
+
+    const DEFAULT_KATEGORI = [
+      "Iuran Bulanan",
+      "Sosial",
+      "Rukem",
+      "Kerja Bakti",
+      "Jimpitan",
+      "Lain-lain",
+      "Pindah Saldo"
+    ];
+
+    let state = {
+      email: "",
+      isLoggedIn: false,
+      warga: [],
+      riwayat: [],
+      setting: {
+        iuranTetap: 50000,
+        iuranTidakTetap: 30000,
+        alamatHeader: "Lingkungan RT / RW",
+        tarifKategori: {
+          "iuran bulanan": 50000,
+          "sosial": 10000,
+          "rukem": 25000,
+          "kerja bakti": 15000,
+          "jimpitan": 2000,
+          "lain-lain": 10000,
+          "pindah saldo": 0
+        },
+        kategori: DEFAULT_KATEGORI.slice()
+      }
+    };
+
+    let loginModalInstance = null;
+    let otpModalInstance = null;
+    let confirmModalInstance = null;
+    let toastInstance = null;
+    let pendingConfirmCallback = null;
+    let versionTapCount = 0;
+
+    document.addEventListener("DOMContentLoaded", () => {
+      loginModalInstance = new bootstrap.Modal(document.getElementById("loginModal"));
+      otpModalInstance = new bootstrap.Modal(document.getElementById("otpModal"));
+      confirmModalInstance = new bootstrap.Modal(document.getElementById("confirmModal"));
+      toastInstance = new bootstrap.Toast(document.getElementById("appToast"), { delay: 3200 });
+
+      document.getElementById("confirmModalOkBtn").addEventListener("click", () => {
+        confirmModalInstance.hide();
+        if (typeof pendingConfirmCallback === "function") {
+          const cb = pendingConfirmCallback;
+          pendingConfirmCallback = null;
+          cb();
+        }
+      });
+
+      document.getElementById("versionLabel").addEventListener("click", () => {
+        versionTapCount += 1;
+        if (versionTapCount >= 5) {
+          versionTapCount = 0;
+          openLoginModal();
+        }
+      });
+
+      document.getElementById("trxTanggal").value = getTodayISO();
+      loadLocalState();
+      renderAll();
+
+      if (state.email) {
+        syncFromServer({ fn: "getAppData", email: state.email }, true);
+      } else {
+        syncFromServer({ fn: "getAppData", email: "" }, true);
+      }
+    });
+
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatRupiah(num) {
+      const n = Number(num) || 0;
+      return "Rp " + n.toLocaleString("id-ID");
+    }
+
+    function showToast(msg, variant = "dark") {
+      const el = document.getElementById("appToast");
+      el.className = `toast align-items-center text-bg-${variant} border-0 rounded-3`;
+      document.getElementById("appToastMsg").textContent = msg;
+      toastInstance.show();
+    }
+
+    function askConfirm(message, onOk) {
+      document.getElementById("confirmModalText").textContent = message;
+      pendingConfirmCallback = onOk;
+      confirmModalInstance.show();
+    }
+
+    function setButtonBusy(btnId, busy, busyLabel = "Memproses...") {
+      const btn = document.getElementById(btnId);
+      if (!btn) return;
+      if (busy) {
+        if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>${busyLabel}`;
+      } else {
+        btn.disabled = false;
+        if (btn.dataset.origHtml) {
+          btn.innerHTML = btn.dataset.origHtml;
+        }
+      }
+    }
+
+    function setSyncBadge(text, cls = "bg-light text-dark") {
+      const b = document.getElementById("syncStatusBadge");
+      b.className = `badge ${cls} rounded-pill px-2 py-1`;
+      b.innerHTML = `<i class="bi bi-cloud-arrow-up me-1"></i>${text}`;
+    }
+
+    function saveLocalState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          state.email = parsed.email || "";
+          state.isLoggedIn = Boolean(parsed.isLoggedIn);
+          state.warga = Array.isArray(parsed.warga) ? parsed.warga : [];
+          state.riwayat = Array.isArray(parsed.riwayat) ? parsed.riwayat : [];
+          if (parsed.setting) {
+            state.setting = Object.assign({}, state.setting, parsed.setting);
+          }
+        }
+      } catch (e) {}
+    }
+
+    function applyServerPayload(res, activeEmailOverride = "") {
+      if (!res || typeof res !== "object") return;
+      if (Array.isArray(res.warga)) state.warga = res.warga;
+      if (Array.isArray(res.riwayat)) state.riwayat = res.riwayat;
+      if (res.setting && typeof res.setting === "object") {
+        const katList = Array.isArray(res.setting.kategori) && res.setting.kategori.length > 0
+          ? res.setting.kategori
+          : DEFAULT_KATEGORI.slice();
+        const tarifTetap = Number(res.setting.iuranTetap || res.setting.iuran) || 50000;
+        const tarifTidakTetap = Number(res.setting.iuranTidakTetap) || 30000;
+        const alamatHeader = String(res.setting.alamatHeader || res.setting.alamat || "Lingkungan RT / RW").trim();
+        const tarifKategori = Object.assign(
+          {},
+          state.setting.tarifKategori || {},
+          res.setting.tarifKategori || {}
+        );
+        tarifKategori["iuran bulanan"] = tarifTetap;
+
+        state.setting = {
+          iuranTetap: tarifTetap,
+          iuranTidakTetap: tarifTidakTetap,
+          alamatHeader: alamatHeader,
+          tarifKategori: tarifKategori,
+          kategori: katList
+        };
+      }
+
+      if (activeEmailOverride) {
+        state.email = String(activeEmailOverride).trim().toLowerCase();
+        state.isLoggedIn = true;
+      } else if (res.email) {
+        state.email = String(res.email).trim().toLowerCase();
+      }
+
+      saveLocalState();
+      renderAll();
+    }
+
+    async function callApi(fn, data = {}) {
+      if (!SCRIPT_URL || SCRIPT_URL.indexOf("GANTI_DENGAN_URL") === 0) {
+        throw new Error("URL Google Apps Script (SCRIPT_URL) belum diatur di index.html.");
+      }
+      const payload = Object.assign({}, data);
+      if (!payload.email && state.email) {
+        payload.email = state.email;
+      }
+
+      const response = await fetch(SCRIPT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ fn: fn, data: payload })
+      });
+
+      const text = await response.text();
+      let json = null;
+      try {
+        json = JSON.parse(text);
+      } catch (err) {
+        throw new Error("Respons server bukan JSON valid.");
+      }
+      if (json && json.error) {
+        throw new Error(json.msg || "Terjadi kesalahan di server.");
+      }
+      return json;
+    }
+
+    async function syncFromServer(opts = {}, silent = false) {
+      const fn = opts.fn || "getAppData";
+      const emailToUse = opts.email !== undefined ? opts.email : state.email;
+      setSyncBadge("Sinkron...", "bg-warning text-dark");
+      try {
+        const res = await callApi(fn, { email: emailToUse, pin: opts.pin || "" });
+        applyServerPayload(res, opts.markLoggedIn ? emailToUse : "");
+        setSyncBadge("Tersinkron", "bg-success text-white");
+        if (!silent && res && res.msg) {
+          showToast(res.msg, "success");
+        }
+        return res;
+      } catch (err) {
+        setSyncBadge("Offline / Lokal", "bg-secondary text-white");
+        if (!silent) {
+          showToast(err.message || "Gagal sinkronisasi.", "danger");
+        }
+        return null;
+      }
+    }
+
+    /* ================= RESTORE DATA LAMA BERDASARKAN EMAIL ================= */
+
+    async function handleRestoreByEmailClick() {
+      const emailInput = document.getElementById("restoreEmailInput").value.trim().toLowerCase();
+      const pinInput = document.getElementById("restorePinInput").value.trim();
+      const targetEmail = emailInput || state.email;
+
+      if (!targetEmail) {
+        showToast("Masukkan email yang sudah terdaftar terlebih dahulu.", "warning");
+        return;
+      }
+
+      setButtonBusy("btnRestoreEmail", true, "Restore...");
+      setSyncBadge("Memulihkan...", "bg-info text-dark");
+      try {
+        const res = await callApi("restoreDataByEmail", { email: targetEmail, pin: pinInput });
+        if (res && res.success) {
+          applyServerPayload(res, targetEmail);
+          setSyncBadge("Dipulihkan", "bg-success text-white");
+          const wCount = res.warga ? res.warga.length : state.warga.length;
+          const rCount = res.riwayat ? res.riwayat.length : state.riwayat.length;
+          showToast(`Data ${targetEmail} dipulihkan (${wCount} warga, ${rCount} transaksi).`, "success");
+        } else {
+          setSyncBadge("Gagal Restore", "bg-danger text-white");
+          showToast((res && res.msg) || "Email belum terdaftar atau gagal restore.", "danger");
+        }
+      } catch (err) {
+        setSyncBadge("Gagal Restore", "bg-danger text-white");
+        showToast(err.message || "Gagal memulihkan data.", "danger");
+      } finally {
+        setButtonBusy("btnRestoreEmail", false);
+      }
+    }
+
+    async function triggerRestoreCurrentEmail() {
+      if (!state.email) {
+        openLoginModal();
+        return;
+      }
+      document.getElementById("restoreEmailInput").value = state.email;
+      await handleRestoreByEmailClick();
+    }
+
+    /* ================= LOGIN & AKUN ================= */
+
+    function openLoginModal() {
+      document.getElementById("loginEmail").value = state.email || "";
+      document.getElementById("loginPin").value = "";
+      loginModalInstance.show();
+    }
+
+    async function handleLoginSubmit(e) {
+      e.preventDefault();
+      const email = document.getElementById("loginEmail").value.trim().toLowerCase();
+      const pin = document.getElementById("loginPin").value.trim();
+      if (!email || !pin) return;
+
+      setButtonBusy("btnSubmitLogin", true, "Masuk...");
+      try {
+        const res = await callApi("cekLogin", { email, pin });
+        if (res && res.success) {
+          applyServerPayload(res, email);
+          loginModalInstance.hide();
+          const wCount = res.warga ? res.warga.length : state.warga.length;
+          const rCount = res.riwayat ? res.riwayat.length : state.riwayat.length;
+          showToast(`Login berhasil! Data ${email} dimuat (${wCount} warga, ${rCount} riwayat).`, "success");
+        } else {
+          showToast((res && res.msg) || "Email atau PIN salah.", "danger");
+        }
+      } catch (err) {
+        showToast(err.message || "Gagal login.", "danger");
+      } finally {
+        setButtonBusy("btnSubmitLogin", false);
+      }
+    }
+
+    function logoutAccount() {
+      state.isLoggedIn = false;
+      saveLocalState();
+      renderAccountBar();
+      showToast("Sesi lokal keluar. Data tetap tersimpan di Sheet & perangkat.", "info");
+    }
+
+    function openOtpModal() {
+      document.getElementById("otpEmail").value = document.getElementById("loginEmail").value || state.email || "";
+      document.getElementById("otpCodeInput").value = "";
+      document.getElementById("otpNewPin").value = "";
+      otpModalInstance.show();
+    }
+
+    async function handleKirimOtpClick() {
+      const email = document.getElementById("otpEmail").value.trim().toLowerCase();
+      if (!email) {
+        showToast("Masukkan email tujuan OTP.", "warning");
+        return;
+      }
+      setButtonBusy("btnKirimOtp", true, "Kirim...");
+      try {
+        const res = await callApi("kirimOTPReal", { email });
+        showToast((res && res.msg) || "Permintaan OTP diproses.", res && res.success ? "success" : "warning");
+      } catch (err) {
+        showToast(err.message || "Gagal mengirim OTP.", "danger");
+      } finally {
+        setButtonBusy("btnKirimOtp", false);
+      }
+    }
+
+    async function handleVerifOtpClick() {
+      const email = document.getElementById("otpEmail").value.trim().toLowerCase();
+      const otp = document.getElementById("otpCodeInput").value.trim();
+      const pinBaru = document.getElementById("otpNewPin").value.trim();
+      setButtonBusy("btnVerifOtp", true, "Proses...");
+      try {
+        const res = await callApi("verifikasiOTPDanGantiPIN", { email, otp, pinBaru });
+        if (res && res.success) {
+          otpModalInstance.hide();
+          showToast(res.msg || "PIN berhasil diperbarui.", "success");
+        } else {
+          showToast((res && res.msg) || "OTP tidak valid.", "danger");
+        }
+      } catch (err) {
+        showToast(err.message || "Gagal verifikasi OTP.", "danger");
+      } finally {
+        setButtonBusy("btnVerifOtp", false);
+      }
+    }
+
+    async function handleUpdateAkunClick() {
+      const newEmail = document.getElementById("akunNewEmail").value.trim().toLowerCase();
+      const newPin = document.getElementById("akunNewPin").value.trim();
+      if (!newEmail || newPin.length < 4) {
+        showToast("Isi email baru valid dan PIN minimal 4 karakter.", "warning");
+        return;
+      }
+      setButtonBusy("btnUpdateAkun", true, "Simpan...");
+      try {
+        const res = await callApi("gantiEmailDanPINAkun", {
+          oldEmail: state.email,
+          newEmail: newEmail,
+          newPin: newPin
+        });
+        if (res && res.success) {
+          state.email = newEmail;
+          state.isLoggedIn = true;
+          saveLocalState();
+          renderAccountBar();
+          showToast(res.msg || "Akun diperbarui.", "success");
+        } else {
+          showToast((res && res.msg) || "Gagal memperbarui akun.", "danger");
+        }
+      } catch (err) {
+        showToast(err.message || "Gagal memperbarui akun.", "danger");
+      } finally {
+        setButtonBusy("btnUpdateAkun", false);
+      }
+    }
+
+    /* ================= RENDER UI ================= */
+
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab-pane-section").forEach(sec => sec.classList.add("d-none"));
+      document.getElementById(`tab-${tabName}`).classList.remove("d-none");
+      document.querySelectorAll(".bottom-nav .nav-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === tabName);
+      });
+    }
+
+    function renderAll() {
+      renderHeaderAndStats();
+      renderAccountBar();
+      renderKategoriDropdowns();
+      renderWargaDropdown();
+      renderRiwayat();
+      renderWarga();
+      renderSettingForm();
+    }
+
+    function renderAccountBar() {
+      const bar = document.getElementById("activeAccountBar");
+      const authText = document.getElementById("authBtnText");
+      if (state.email) {
+        bar.classList.remove("d-none");
+        document.getElementById("activeAccountEmail").textContent = state.email;
+        authText.textContent = state.isLoggedIn ? "Akun" : "Masuk";
+        if (!document.getElementById("restoreEmailInput").value) {
+          document.getElementById("restoreEmailInput").value = state.email;
+        }
+      } else {
+        bar.classList.add("d-none");
+        authText.textContent = "Login";
+      }
+    }
+
+    function renderHeaderAndStats() {
+      document.getElementById("headerAlamat").innerHTML =
+        `<i class="bi bi-geo-alt-fill me-1"></i>${escapeHtml(state.setting.alamatHeader || "Lingkungan RT / RW")}`;
+
+      let masuk = 0;
+      let keluar = 0;
+      state.riwayat.forEach(item => {
+        const nom = Math.abs(Number(item.nominalAsli) || 0);
+        if (item.jenis === "Keluar") keluar += nom;
+        else masuk += nom;
+      });
+      const saldo = masuk - keluar;
+
+      document.getElementById("statSaldo").textContent = formatRupiah(saldo);
+      document.getElementById("statMasuk").textContent = formatRupiah(masuk);
+      document.getElementById("statKeluar").textContent = formatRupiah(keluar);
+    }
+
+    function renderKategoriDropdowns() {
+      const katList = state.setting.kategori && state.setting.kategori.length > 0
+        ? state.setting.kategori
+        : DEFAULT_KATEGORI;
+
+      const trxKat = document.getElementById("trxKategori");
+      const prevTrxKat = trxKat.value;
+      trxKat.innerHTML = katList.map(k => `<option value="${escapeAttr(k)}">${escapeHtml(k)}</option>`).join("");
+      if (prevTrxKat && katList.includes(prevTrxKat)) trxKat.value = prevTrxKat;
+
+      const filterKat = document.getElementById("filterKategori");
+      const prevFilterKat = filterKat.value;
+      filterKat.innerHTML = `<option value="">Semua Kategori</option>` +
+        katList.map(k => `<option value="${escapeAttr(k)}">${escapeHtml(k)}</option>`).join("");
+      if (prevFilterKat) filterKat.value = prevFilterKat;
+
+      const katOld = document.getElementById("katOldSelect");
+      katOld.innerHTML = katList.map(k => `<option value="${escapeAttr(k)}">${escapeHtml(k)}</option>`).join("");
+    }
+
+    function renderWargaDropdown() {
+      const sel = document.getElementById("trxWargaSelect");
+      const prev = sel.value;
+      const sorted = state.warga.slice().sort((a, b) => String(a.no).localeCompare(String(b.no)));
+      sel.innerHTML = `<option value="">-- Umum / Non-Warga --</option>` +
+        sorted.map(w => {
+          const label = `${w.no} - ${w.nama} (${w.kelompok === "tidak_tetap" ? "Tidak Tetap" : "Tetap"})`;
+          return `<option value="${escapeAttr(w.no)}" data-nama="${escapeAttr(w.nama)}" data-kelompok="${escapeAttr(w.kelompok || "tetap")}">${escapeHtml(label)}</option>`;
+        }).join("");
+      if (prev) sel.value = prev;
+    }
+
+    function onWargaSelectChange() {
+      applyAutoTarifFromContext();
+    }
+
+    function applyAutoTarifFromContext() {
+      if (document.getElementById("trxEditId").value) return;
+      const jenis = document.getElementById("trxJenis").value;
+      if (jenis === "Keluar") return;
+
+      const katVal = String(document.getElementById("trxKategori").value || "").trim().toLowerCase();
+      const wargaSel = document.getElementById("trxWargaSelect");
+      const selectedOpt = wargaSel.options[wargaSel.selectedIndex];
+      const kelompok = selectedOpt ? (selectedOpt.dataset.kelompok || "tetap") : "tetap";
+
+      if (katVal === "iuran bulanan" || katVal === "kas bulanan") {
+        const tarif = kelompok === "tidak_tetap"
+          ? (Number(state.setting.iuranTidakTetap) || 30000)
+          : (Number(state.setting.iuranTetap) || 50000);
+        document.getElementById("trxNominal").value = tarif;
+        return;
+      }
+
+      const tarifMap = state.setting.tarifKategori || {};
+      if (tarifMap[katVal] !== undefined && Number(tarifMap[katVal]) > 0) {
+        document.getElementById("trxNominal").value = Number(tarifMap[katVal]);
+      }
+    }
+
+    /* ================= TRANSAKSI CRUD ================= */
+
+    async function handleSubmitTransaksi(e) {
+      e.preventDefault();
+      const editId = document.getElementById("trxEditId").value.trim();
+      const tanggal = document.getElementById("trxTanggal").value;
+      const jenis = document.getElementById("trxJenis").value;
+      const kategori = document.getElementById("trxKategori").value;
+      const wargaSel = document.getElementById("trxWargaSelect");
+      const noRumah = wargaSel.value.trim();
+      const wargaNama = wargaSel.selectedIndex > 0 ? (wargaSel.options[wargaSel.selectedIndex].dataset.nama || "") : "";
+      const nominalAsli = Math.abs(Number(document.getElementById("trxNominal").value) || 0);
+      const uraian = document.getElementById("trxUraian").value.trim();
+
+      if (!tanggal || !uraian) {
+        showToast("Lengkapi tanggal dan uraian transaksi.", "warning");
+        return;
+      }
+
+      setButtonBusy("btnSimpanTrx", true, "Menyimpan...");
+      const payload = {
+        id: editId || (Date.now() + "_" + Math.random().toString(36).slice(2, 6)),
+        tanggal,
+        jenis,
+        kategori,
+        noRumah,
+        warga: wargaNama,
+        uraian,
+        nominalAsli,
+        email: state.email
+      };
+
+      const existingIdx = state.riwayat.findIndex(r => String(r.id) === String(payload.id));
+      if (existingIdx >= 0) state.riwayat[existingIdx] = Object.assign({}, payload, { baris: payload.id });
+      else state.riwayat.unshift(Object.assign({}, payload, { baris: payload.id }));
+      saveLocalState();
+      renderAll();
+
+      try {
+        const res = await callApi(editId ? "updateTransaksi" : "simpanTransaksi", payload);
+        if (res && Array.isArray(res.riwayat)) {
+          applyServerPayload(res);
+        }
+        resetFormTransaksi();
+        showToast(editId ? "Transaksi diperbarui." : "Transaksi tersimpan.", "success");
+      } catch (err) {
+        showToast("Tersimpan lokal; gagal sync: " + err.message, "warning");
+      } finally {
+        setButtonBusy("btnSimpanTrx", false);
+      }
+    }
+
+    function startEditTransaksi(id) {
+      const item = state.riwayat.find(r => String(r.id) === String(id));
+      if (!item) return;
+      document.getElementById("trxEditId").value = item.id;
+      document.getElementById("trxTanggal").value = item.tanggal || getTodayISO();
+      document.getElementById("trxJenis").value = item.jenis || "Masuk";
+      document.getElementById("trxKategori").value = item.kategori || "Lain-lain";
+      document.getElementById("trxWargaSelect").value = item.noRumah || "";
+      document.getElementById("trxNominal").value = Number(item.nominalAsli) || 0;
+      document.getElementById("trxUraian").value = item.uraian || "";
+      document.getElementById("formTrxModeLabel").textContent = "Mode Edit";
+      document.getElementById("btnBatalEditTrx").classList.remove("d-none");
+      switchTab("kas");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function resetFormTransaksi() {
+      document.getElementById("trxEditId").value = "";
+      document.getElementById("trxTanggal").value = getTodayISO();
+      document.getElementById("trxUraian").value = "";
+      document.getElementById("trxNominal").value = "";
+      document.getElementById("formTrxModeLabel").textContent = "Input Baru";
+      document.getElementById("btnBatalEditTrx").classList.add("d-none");
+      applyAutoTarifFromContext();
+    }
+
+    function confirmDeleteTransaksi(id) {
+      askConfirm("Hapus transaksi ini secara permanen?", async () => {
+        state.riwayat = state.riwayat.filter(r => String(r.id) !== String(id));
+        saveLocalState();
+        renderAll();
+        try {
+          const res = await callApi("hapusTransaksi", { id, email: state.email });
+          if (res && Array.isArray(res.riwayat)) applyServerPayload(res);
+          showToast("Transaksi dihapus.", "success");
+        } catch (err) {
+          showToast("Dihapus lokal; gagal sync: " + err.message, "warning");
+        }
+      });
+    }
+
+    function renderRiwayat() {
+      const fJenis = document.getElementById("filterJenis").value;
+      const fKat = document.getElementById("filterKategori").value.toLowerCase();
+      const tbody = document.getElementById("riwayatTableBody");
+
+      const list = state.riwayat.filter(item => {
+        if (fJenis && item.jenis !== fJenis) return false;
+        if (fKat && String(item.kategori || "").toLowerCase() !== fKat) return false;
+        return true;
+      });
+
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-3">Tidak ada data transaksi sesuai filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(item => {
+        const isKeluar = item.jenis === "Keluar";
+        const nomClass = isKeluar ? "nominal-keluar" : "nominal-masuk";
+        const sign = isKeluar ? "-" : "+";
+        const wargaTag = item.noRumah ? `<span class="badge bg-light text-dark border me-1">${escapeHtml(item.noRumah)}</span>` : "";
+        return `
+          <tr>
+            <td class="text-nowrap">${escapeHtml(item.tanggal || "-")}</td>
+            <td>
+              <div class="fw-semibold">${wargaTag}${escapeHtml(item.uraian || "-")}</div>
+              <div class="text-muted" style="font-size:0.74rem;">${escapeHtml(item.kategori || "Lain-lain")} &bull; ${escapeHtml(item.jenis)}</div>
+            </td>
+            <td class="text-end text-nowrap ${nomClass}">${sign}${formatRupiah(item.nominalAsli)}</td>
+            <td class="text-end text-nowrap">
+              <button type="button" class="btn btn-link btn-sm p-0 me-1 text-primary" onclick="startEditTransaksi('${escapeAttr(item.id)}')" title="Edit">
+                <i class="bi bi-pencil-square"></i>
+              </button>
+              <button type="button" class="btn btn-link btn-sm p-0 text-danger" onclick="confirmDeleteTransaksi('${escapeAttr(item.id)}')" title="Hapus">
+                <i class="bi bi-trash"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    /* ================= WARGA CRUD ================= */
+
+    async function handleSubmitWarga(e) {
+      e.preventDefault();
+      const oldNo = document.getElementById("wargaOldNo").value.trim();
+      const no = document.getElementById("wargaNo").value.trim();
+      const nama = document.getElementById("wargaNama").value.trim();
+      const kelompok = document.getElementById("wargaKelompok").value;
+      const mulaiBulan = document.getElementById("wargaMulaiBulan").value.trim();
+
+      if (!no || !nama) return;
+
+      setButtonBusy("btnSimpanWarga", true, "Menyimpan...");
+      const isEdit = Boolean(oldNo);
+      const payload = isEdit
+        ? { oldNo, newNo: no, newNama: nama, kelompok, mulaiBulan, email: state.email }
+        : { no, nama, kelompok, mulaiBulan, email: state.email };
+
+      const newWargaObj = { no, nama, kelompok, mulaiBulan: mulaiBulan || undefined };
+      const idx = state.warga.findIndex(w => String(w.no) === String(oldNo || no));
+      if (idx >= 0) state.warga[idx] = newWargaObj;
+      else state.warga.push(newWargaObj);
+      saveLocalState();
+      renderAll();
+
+      try {
+        const res = await callApi(isEdit ? "updateWarga" : "simpanWargaBaru", payload);
+        if (res && Array.isArray(res.warga)) applyServerPayload(res);
+        resetFormWarga();
+        showToast(isEdit ? "Data warga diperbarui." : "Warga ditambahkan.", "success");
+      } catch (err) {
+        showToast("Tersimpan lokal; gagal sync: " + err.message, "warning");
+      } finally {
+        setButtonBusy("btnSimpanWarga", false);
+      }
+    }
+
+    function startEditWarga(no) {
+      const w = state.warga.find(item => String(item.no) === String(no));
+      if (!w) return;
+      document.getElementById("wargaOldNo").value = w.no;
+      document.getElementById("wargaNo").value = w.no;
+      document.getElementById("wargaNama").value = w.nama;
+      document.getElementById("wargaKelompok").value = w.kelompok || "tetap";
+      document.getElementById("wargaMulaiBulan").value = w.mulaiBulan || "";
+      document.getElementById("wargaFormTitle").textContent = "Edit Warga";
+      document.getElementById("btnBatalEditWarga").classList.remove("d-none");
+    }
+
+    function resetFormWarga() {
+      document.getElementById("wargaOldNo").value = "";
+      document.getElementById("wargaNo").value = "";
+      document.getElementById("wargaNama").value = "";
+      document.getElementById("wargaKelompok").value = "tetap";
+      document.getElementById("wargaMulaiBulan").value = "";
+      document.getElementById("wargaFormTitle").textContent = "Tambah Warga";
+      document.getElementById("btnBatalEditWarga").classList.add("d-none");
+    }
+
+    function confirmDeleteWarga(no) {
+      askConfirm(`Hapus warga No. ${no}?`, async () => {
+        state.warga = state.warga.filter(w => String(w.no) !== String(no));
+        saveLocalState();
+        renderAll();
+        try {
+          const res = await callApi("hapusWarga", { no, email: state.email });
+          if (res && Array.isArray(res.warga)) applyServerPayload(res);
+          showToast("Data warga dihapus.", "success");
+        } catch (err) {
+          showToast("Dihapus lokal; gagal sync: " + err.message, "warning");
+        }
+      });
+    }
+
+    function renderWarga() {
+      const q = (document.getElementById("cariWarga").value || "").trim().toLowerCase();
+      document.getElementById("wargaCountBadge").textContent = state.warga.length;
+      const tbody = document.getElementById("wargaTableBody");
+
+      const list = state.warga.filter(w => {
+        if (!q) return true;
+        return String(w.no).toLowerCase().includes(q) || String(w.nama).toLowerCase().includes(q);
+      });
+
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-3">Belum ada warga cocok.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(w => {
+        const badge = w.kelompok === "tidak_tetap"
+          ? `<span class="badge bg-warning-subtle text-dark">Tidak Tetap</span>`
+          : `<span class="badge bg-success-subtle text-success">Tetap</span>`;
+        return `
+          <tr>
+            <td class="fw-semibold">${escapeHtml(w.no)}</td>
+            <td>
+              <div>${escapeHtml(w.nama)}</div>
+              ${w.mulaiBulan ? `<div class="text-muted" style="font-size:0.72rem;">Mulai: ${escapeHtml(w.mulaiBulan)}</div>` : ""}
+            </td>
+            <td>${badge}</td>
+            <td class="text-end text-nowrap">
+              <button type="button" class="btn btn-link btn-sm p-0 me-1 text-primary" onclick="startEditWarga('${escapeAttr(w.no)}')" title="Edit">
+                <i class="bi bi-pencil-square"></i>
+              </button>
+              <button type="button" class="btn btn-link btn-sm p-0 text-danger" onclick="confirmDeleteWarga('${escapeAttr(w.no)}')" title="Hapus">
+                <i class="bi bi-trash"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    /* ================= PENGATURAN & KATEGORI ================= */
+
+    function renderSettingForm() {
+      document.getElementById("setAlamatHeader").value = state.setting.alamatHeader || "Lingkungan RT / RW";
+      document.getElementById("setIuranTetap").value = Number(state.setting.iuranTetap) || 50000;
+      document.getElementById("setIuranTidakTetap").value = Number(state.setting.iuranTidakTetap) || 30000;
+
+      const container = document.getElementById("tarifKategoriContainer");
+      const katList = state.setting.kategori || DEFAULT_KATEGORI;
+      const tarifMap = state.setting.tarifKategori || {};
+
+      container.innerHTML = katList.map(k => {
+        const key = String(k).trim().toLowerCase().replace(/\s+/g, " ");
+        const val = key === "iuran bulanan"
+          ? (Number(state.setting.iuranTetap) || 50000)
+          : (Number(tarifMap[key]) || 0);
+        return `
+          <div class="col-6 col-sm-4">
+            <label class="form-label small mb-1">${escapeHtml(k)}</label>
+            <input type="number" class="form-control form-control-sm tarif-kat-input" data-kat-key="${escapeAttr(key)}" value="${val}" min="0" step="500" />
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function handleSaveSetting(e) {
+      e.preventDefault();
+      const alamatHeader = document.getElementById("setAlamatHeader").value.trim() || "Lingkungan RT / RW";
+      const iuranTetap = Math.max(0, Number(document.getElementById("setIuranTetap").value) || 0);
+      const iuranTidakTetap = Math.max(0, Number(document.getElementById("setIuranTidakTetap").value) || 0);
+
+      const tarifKategori = {};
+      document.querySelectorAll(".tarif-kat-input").forEach(inp => {
+        const k = inp.dataset.katKey;
+        if (k) tarifKategori[k] = Math.max(0, Number(inp.value) || 0);
+      });
+      tarifKategori["iuran bulanan"] = iuranTetap;
+
+      state.setting.alamatHeader = alamatHeader;
+      state.setting.iuranTetap = iuranTetap;
+      state.setting.iuranTidakTetap = iuranTidakTetap;
+      state.setting.tarifKategori = tarifKategori;
+      saveLocalState();
+      renderAll();
+
+      setButtonBusy("btnSimpanSetting", true, "Menyimpan...");
+      try {
+        await callApi("updateSettingAlamat", { alamatHeader, email: state.email });
+        const res = await callApi("updateSettingIuran", {
+          iuran: iuranTetap,
+          iuranTetap,
+          iuranTidakTetap,
+          tarifKategori,
+          email: state.email
+        });
+        if (res && res.setting) applyServerPayload(res);
+        showToast("Pengaturan berhasil disimpan.", "success");
+      } catch (err) {
+        showToast("Tersimpan lokal; gagal sync: " + err.message, "warning");
+      } finally {
+        setButtonBusy("btnSimpanSetting", false);
+      }
+    }
+
+    async function handleRenameKategoriClick() {
+      const oldName = document.getElementById("katOldSelect").value;
+      const newName = document.getElementById("katNewInput").value.trim();
+      if (!oldName || !newName) {
+        showToast("Pilih kategori lama dan isi nama baru.", "warning");
+        return;
+      }
+
+      setButtonBusy("btnRenameKat", true, "Ubah...");
+      try {
+        const res = await callApi("updateNamaKategori", { oldName, newName, email: state.email });
+        if (res) applyServerPayload(res);
+        document.getElementById("katNewInput").value = "";
+        showToast("Nama kategori diperbarui.", "success");
+      } catch (err) {
+        showToast(err.message || "Gagal mengubah kategori.", "danger");
+      } finally {
+        setButtonBusy("btnRenameKat", false);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function escapeAttr(str) {
+      return String(str || "").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+  </script>
+</body>
+</html>
