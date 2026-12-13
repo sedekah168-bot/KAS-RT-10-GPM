@@ -25,6 +25,7 @@ body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-
 .saldo-box { text-align: center; background: #E3F2FD; border: 1px solid #BBDEFB; padding: 11px 12px; margin-bottom: 10px; }
 h2, h3, h4 { margin: 0 0 8px 0; }
 .saldo-text { font-size: 23px; font-weight: bold; color: #1565C0; margin-top: 2px; }
+.saldo-sub-info { font-size: 11px; color: #1B5E20; font-weight: 600; margin-top: 4px; }
 .flex-container { display: flex; justify-content: space-between; gap: 8px; }
 .box { flex: 1; text-align: center; padding: 8px 10px; border-radius: 8px; font-size: 13px; line-height: 1.35; }
 .masuk { background: #E8F5E9; color: #2E7D32; border: 1px solid #C8E6C9;}
@@ -53,6 +54,11 @@ input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radiu
 .auth-container { max-width: 310px; margin: 24px auto; text-align: center; }
 .link-lupa { font-size: 12px; color: #1565C0; cursor: pointer; text-decoration: underline; display: inline-block; margin-bottom: 15px; font-weight: bold; margin-top: 5px; }
 .restore-status-pill { font-size: 11px; color: #1565C0; background: #E3F2FD; border: 1px solid #BBDEFB; border-radius: 6px; padding: 6px 8px; margin-bottom: 10px; display: none; text-align: left; }
+
+/* AUTO TARIF BAR DI FORM TRANSAKSI */
+.auto-tarif-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #E8F5E9; border: 1px solid #A5D6A7; border-radius: 7px; padding: 7px 10px; margin-top: 6px; font-size: 11px; color: #1B5E20; }
+.btn-auto-tarif { background: #2E7D32; color: #fff; border: none; border-radius: 5px; padding: 4px 8px; font-size: 11px; font-weight: bold; cursor: pointer; white-space: nowrap; }
+.btn-auto-tarif:active { transform: scale(0.96); }
 
 /* KOLOM TRANSFER LAMAN PUBLIK */
 .transfer-publik-box { background: linear-gradient(135deg, #F1F8E9 0%, #E3F2FD 100%); border: 1px solid #A5D6A7; border-radius: 10px; padding: 11px 12px; margin-bottom: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.04); }
@@ -126,8 +132,9 @@ input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radiu
 
 /* GRID KATEGORI 2 KOLOM KOMPAK */
 .kat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 10px; }
-.kat-card { border-radius: 8px; padding: 8px 9px; text-align: center; border: 1px solid; cursor: pointer; transition: transform 0.1s; display: flex; flex-direction: column; justify-content: center; min-height: 62px; box-sizing: border-box; }
+.kat-card { border-radius: 8px; padding: 8px 9px; text-align: center; border: 1px solid; cursor: pointer; transition: transform 0.1s; display: flex; flex-direction: column; justify-content: center; min-height: 70px; box-sizing: border-box; }
 .kat-card:active { transform: scale(0.97); }
+.kat-sisa-pill { display: inline-block; margin-top: 3px; padding: 1px 6px; border-radius: 999px; font-size: 9.5px; font-weight: 800; background: rgba(255,255,255,0.75); }
 .kat-detail-box { grid-column: 1 / -1; background: white; padding: 10px 12px; border-radius: 8px; border: 1px solid #ccc; font-size: 12px; margin-top: 0; margin-bottom: 4px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
 
 /* SWITCH DINAMIS LAMAN PUBLIK */
@@ -469,7 +476,7 @@ input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radiu
       </div>
 
       <div class="setting-tarif-hint">
-        <b>⚡ Auto Tarif Kelompok:</b> Nominal di bawah ini otomatis dipakai saat klik <b>Auto / Lunasi Cepat</b> sesuai status warga (Tetap vs Belum Tetap).
+        <b>⚡ Auto Tarif Kelompok:</b> Nominal di bawah ini otomatis dipakai saat klik <b>Auto / Lunasi Cepat</b> sesuai status warga (Tetap vs Belum Tetap), serta jadi dasar hitungan otomatis tiap kategori.
       </div>
       <div class="setting-tarif-grid">
         <div>
@@ -502,10 +509,10 @@ input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radiu
       <label>Tanggal</label>
       <input type="date" id="tanggal" required>
       <div class="flex-container">
-        <div style="flex: 1;"><label>Jenis</label><select id="trxJenis" required><option value="Masuk">Masuk</option><option value="Keluar">Keluar</option></select></div>
+        <div style="flex: 1;"><label>Jenis</label><select id="trxJenis" onchange="terapkanAutoTarifDinamis()" required><option value="Masuk">Masuk</option><option value="Keluar">Keluar</option></select></div>
         <div style="flex:1;">
           <label>Kategori</label>
-          <select id="trxKategori" required></select>
+          <select id="trxKategori" onchange="terapkanAutoTarifDinamis()" required></select>
         </div>
       </div>
       
@@ -519,14 +526,19 @@ input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radiu
 
       <label>Uraian Keterangan</label><input type="text" id="trxUraian" required>
       <label>Nominal (Rp)</label><input type="number" id="trxNominal" min="1" step="any" required>
+      <div class="auto-tarif-bar">
+        <span id="autoTarifInfoText">⚡ Auto Tarif: Siap dihitung</span>
+        <button type="button" class="btn-auto-tarif" onclick="terapkanAutoTarifDinamis(true)">Hitung Auto Tarif</button>
+      </div>
       <button type="submit" class="btn-utama" style="margin-top: 15px; background: #FF9800;" id="btnSimpanTrx">Simpan Transaksi</button>
       <button type="button" class="btn-utama" style="background: #9e9e9e;" onclick="tutupForm()">Batal</button>
     </form>
   </div>
 
   <div class="card saldo-box">
-    <h3 style="color: #555; font-size: 14px;">Total Saldo Kas</h3>
+    <h3 style="color: #555; font-size: 14px;">Total Saldo Kas (Gabungan Semua Kategori)</h3>
     <div class="saldo-text" id="saldoAwal">-</div>
+    <div class="saldo-sub-info" id="saldoKategoriGlobalInfo">Akumulasi Sisa Kategori: -</div>
   </div>
 
   <div class="flex-container card" style="padding: 10px;">
@@ -807,8 +819,7 @@ function simpanAlamatHeader() {
 
   const payloadAlamat = {
     alamatHeader: finalAlamat,
-    alamat: finalAlamat,
-    email: currentUserEmail || safeStorageGet('kas_rt_admin_email') || ""
+    alamat: finalAlamat
   };
 
   if (!navigator.onLine) {
@@ -1078,7 +1089,7 @@ function autoPulihkanDariEmailTerdaftar(overrideEmail = null, silent = false) {
     setRestoreStatusBanner(`Memulihkan database untuk akun ${email}...`);
   }
 
-  fetch(buildApiUrl("restoreDataByEmail", { email: email }))
+  fetch(buildApiUrl("getAppData", { email: email }))
     .then(res => res.json())
     .then(data => {
       if (data && typeof data === 'object' && !data.error) {
@@ -1086,11 +1097,7 @@ function autoPulihkanDariEmailTerdaftar(overrideEmail = null, silent = false) {
         simpanSnapshotAkunEmail(email, globalData);
         sinkronkanInputSettingIuran();
         if (!silent) {
-          if (data.success === false && data.msg) {
-            setRestoreStatusBanner(data.msg, false);
-          } else {
-            setRestoreStatusBanner(`Database ${email} berhasil dipulihkan (${globalData.warga.length} warga, ${globalData.riwayat.length} transaksi).`, true);
-          }
+          setRestoreStatusBanner(`Database ${email} berhasil dipulihkan (${globalData.warga.length} warga, ${globalData.riwayat.length} transaksi).`, true);
         }
         const dashEl = document.getElementById('viewDashboard');
         if (dashEl && dashEl.style.display !== 'none') {
@@ -1394,18 +1401,12 @@ function terapkanMasterVersionLock() {
 
 function buildApiUrl(funcName, param = null) {
   const originInfo = cekKeamananOriginHalaman();
-  const mergedParam = Object.assign({}, (param && typeof param === 'object') ? param : {});
-  const activeEmail = mergedParam.email || currentUserEmail || safeStorageGet('kas_rt_admin_email') || "";
-  if (activeEmail && !mergedParam.email) {
-    mergedParam.email = activeEmail;
-  }
-  const hasParam = Object.keys(mergedParam).length > 0;
   return SCRIPT_URL
     + "?mode=api"
     + "&fn=" + encodeURIComponent(funcName)
     + "&v=" + encodeURIComponent(MASTER_VERSION)
     + "&sec=" + encodeURIComponent(originInfo.hostLabel)
-    + (hasParam ? "&data=" + encodeURIComponent(JSON.stringify(mergedParam)) : "")
+    + (param ? "&data=" + encodeURIComponent(JSON.stringify(param)) : "")
     + "&_t=" + Date.now();
 }
 
@@ -1674,7 +1675,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!navigator.onLine) {
       gantiView(savedLastView && savedLastView !== 'login' ? savedLastView : 'dashboard');
     } else {
-      callServer("restoreDataByEmail", { email: savedAdminEmail }, function(data) {
+      callServer("getAppData", { email: savedAdminEmail }, function(data) {
         if (data && typeof data === 'object' && !data.error) {
           globalData = normalisasiDataServer(data);
           simpanSnapshotAkunEmail(savedAdminEmail, globalData);
@@ -1715,6 +1716,138 @@ document.addEventListener('click', function(e) {
   }
 });
 
+/* HITUNGAN RINGKASAN KATEGORI & SISA GLOBAL */
+function hitungRingkasanKategoriGlobal() {
+  const allKats = dapatkanDaftarKategoriUnik();
+  const katMasuk = {};
+  const katKeluar = {};
+  const katRiwayat = {};
+  let inTotal = 0;
+  let outTotal = 0;
+
+  allKats.forEach(k => {
+    const key = normalizeKategoriKey(k);
+    katMasuk[key] = 0;
+    katKeluar[key] = 0;
+    katRiwayat[key] = [];
+  });
+
+  if (globalData.riwayat && Array.isArray(globalData.riwayat)) {
+    globalData.riwayat.forEach(r => {
+      const nom = Math.abs(Number(r.nominalAsli) || 0);
+      const katLabel = formatLabelKategoriBaku(r.kategori || "Lainnya");
+      const katKey = normalizeKategoriKey(katLabel);
+      if (!katRiwayat[katKey]) katRiwayat[katKey] = [];
+      katRiwayat[katKey].push(r);
+
+      if (r.jenis === 'Keluar') {
+        outTotal += nom;
+        katKeluar[katKey] = (katKeluar[katKey] || 0) + nom;
+      } else {
+        inTotal += nom;
+        katMasuk[katKey] = (katMasuk[katKey] || 0) + nom;
+      }
+    });
+  }
+
+  let akumulasiSisaKategori = 0;
+  const katSisa = {};
+  Object.keys(katRiwayat).forEach(key => {
+    const m = katMasuk[key] || 0;
+    const k = katKeluar[key] || 0;
+    const sisa = m - k;
+    katSisa[key] = sisa;
+    akumulasiSisaKategori += sisa;
+  });
+
+  const saldoKas = inTotal - outTotal;
+  return {
+    allKats,
+    inTotal,
+    outTotal,
+    saldoKas,
+    akumulasiSisaKategori,
+    katMasuk,
+    katKeluar,
+    katSisa,
+    katRiwayat
+  };
+}
+
+/* AUTO TARIF DINAMIS PER KATEGORI & KELOMPOK WARGA */
+function hitungAutoTarifDinamis(kategoriLabel, jenisTrx, noRumahTerpilih = "") {
+  const katBaku = formatLabelKategoriBaku(kategoriLabel || "Iuran Bulanan");
+  const jenisBaku = jenisTrx === "Keluar" ? "Keluar" : "Masuk";
+  const noClean = String(noRumahTerpilih || "").trim();
+
+  if (noClean && Array.isArray(globalData.warga)) {
+    const wObj = globalData.warga.find(x => String(x.no).trim() === noClean);
+    if (wObj) {
+      const tarifWarga = getNominalIuranWarga(wObj);
+      const klpLabel = labelKelompokWarga(getKelompokWarga(wObj));
+      return {
+        nominal: tarifWarga,
+        sumber: `Auto Tarif ${klpLabel} (${katBaku})`
+      };
+    }
+  }
+
+  if (isKategoriIuranBulanan(katBaku)) {
+    const tarifTetap = getNominalIuranKelompok('tetap');
+    return {
+      nominal: tarifTetap,
+      sumber: `Auto Tarif Iuran Bulanan (Tetap)`
+    };
+  }
+
+  const katKey = normalizeKategoriKey(katBaku);
+  const riwayatList = Array.isArray(globalData.riwayat) ? globalData.riwayat : [];
+  const cocok = riwayatList.filter(r =>
+    normalizeKategoriKey(r.kategori) === katKey &&
+    (r.jenis || "Masuk") === jenisBaku &&
+    Math.abs(Number(r.nominalAsli) || 0) > 0
+  );
+
+  if (cocok.length > 0) {
+    const totalCocok = cocok.reduce((acc, item) => acc + Math.abs(Number(item.nominalAsli) || 0), 0);
+    const rataRata = Math.round(totalCocok / cocok.length);
+    if (rataRata > 0) {
+      return {
+        nominal: rataRata,
+        sumber: `Auto Tarif Rata-rata ${katBaku} (${jenisBaku}, ${cocok.length}x)`
+      };
+    }
+  }
+
+  const fallbackNom = getNominalIuranKelompok('tetap');
+  return {
+    nominal: fallbackNom,
+    sumber: `Auto Tarif Dasar (${katBaku})`
+  };
+}
+
+function terapkanAutoTarifDinamis(forceOverwrite = true) {
+  const katEl = document.getElementById('trxKategori');
+  const jenisEl = document.getElementById('trxJenis');
+  const noEl = document.getElementById('selectedNoRumah');
+  const nomEl = document.getElementById('trxNominal');
+  const infoEl = document.getElementById('autoTarifInfoText');
+  if (!katEl || !nomEl) return;
+
+  const hasil = hitungAutoTarifDinamis(
+    katEl.value,
+    jenisEl ? jenisEl.value : "Masuk",
+    noEl ? noEl.value : ""
+  );
+
+  if (forceOverwrite || !currentEditTrxId) {
+    nomEl.value = hasil.nominal;
+  }
+  if (infoEl) {
+    infoEl.textContent = `⚡ ${hasil.sumber}: Rp ${Number(hasil.nominal).toLocaleString('id-ID')}`;
+  }
+}
+
 function filterInputWargaTrx() {
   let q = document.getElementById('inputWargaSearch').value.toLowerCase().trim();
   let drop = document.getElementById('dropWargaSearch');
@@ -1753,19 +1886,23 @@ function pilihWargaSearch(no, nama) {
     inp.value = no + " - " + nama;
     hiddenNo.value = no;
     hiddenNama.value = nama;
-    const wObj = Array.isArray(globalData.warga) ? globalData.warga.find(x => String(x.no) === String(no)) : null;
-    if (wObj && !currentEditTrxId) {
-      const nomInp = document.getElementById('trxNominal');
-      if (nomInp) nomInp.value = getNominalIuranKelompok(getKelompokWarga(wObj));
+    if (!currentEditTrxId) {
+      terapkanAutoTarifDinamis(true);
     }
   } else if(nama) {
     inp.value = nama;
     hiddenNo.value = "";
     hiddenNama.value = nama;
+    if (!currentEditTrxId) {
+      terapkanAutoTarifDinamis(true);
+    }
   } else {
     inp.value = "";
     hiddenNo.value = "";
     hiddenNama.value = "";
+    if (!currentEditTrxId) {
+      terapkanAutoTarifDinamis(true);
+    }
   }
   drop.style.display = 'none';
 }
@@ -1791,7 +1928,7 @@ function sinkronkanDataOffline() {
         sinkronkanDataOffline();
       } else {
         const activeEmail = currentUserEmail || safeStorageGet('kas_rt_admin_email');
-        fetch(buildApiUrl("restoreDataByEmail", activeEmail ? { email: activeEmail } : null))
+        fetch(buildApiUrl("getAppData", activeEmail ? { email: activeEmail } : null))
           .then(r => r.json())
           .then(d => {
             if(d && typeof d === 'object' && !d.error) {
@@ -1970,7 +2107,7 @@ function callServer(funcName, param, callback, opts = {}) {
     inflightActions.delete(actionKey);
     sembunyikanLoader(); 
     if(data && typeof data === 'object' && !data.error) {
-      if(funcName === "getAppData" || funcName === "restoreDataByEmail" || Array.isArray(data.warga)) {
+      if(funcName === "getAppData" || Array.isArray(data.warga)) {
         globalData = normalisasiDataServer(data);
         simpanSnapshotAkunEmail(currentUserEmail || safeStorageGet('kas_rt_admin_email'), globalData);
         sinkronkanInputSettingIuran();
@@ -2006,7 +2143,7 @@ function prosesLogin() {
     return tampilNotifikasi("Halaman login terdeteksi berjalan di dalam iframe. Buka langsung di browser utama.", "🛡️ Secure Pro");
   }
 
-  let email = document.getElementById('inputLoginEmail').value.trim().toLowerCase();
+  let email = document.getElementById('inputLoginEmail').value.trim();
   let pin = document.getElementById('inputLoginPin').value.trim();
   if(!email || !pin) return tampilNotifikasi("Email dan PIN wajib diisi!");
   if(!email.includes("@")) return tampilNotifikasi("Format email tidak valid!");
@@ -2015,7 +2152,7 @@ function prosesLogin() {
     let savedEmail = safeStorageGet('kas_rt_admin_email');
     let savedPin = safeStorageGet('kas_rt_admin_pin');
     
-    if (savedEmail && savedPin && email === savedEmail.toLowerCase() && pin === savedPin) {
+    if (savedEmail && savedPin && email.toLowerCase() === savedEmail.toLowerCase() && pin === savedPin) {
       setAttemptState({ count: 0, lockUntil: 0 });
       currentUserEmail = email;
       sessionStorage.setItem('kas_rt_admin_session_active', '1');
@@ -2050,14 +2187,7 @@ function prosesLogin() {
       safeStorageSet('kas_rt_admin_pin', pin);
       setRestoreStatusBanner('');
       document.getElementById('lblAkunAktif').innerText = escapeHTML(email);
-      if (Array.isArray(res.warga) && Array.isArray(res.riwayat)) {
-        globalData = normalisasiDataServer(res);
-        simpanSnapshotAkunEmail(email, globalData);
-        sinkronkanInputSettingIuran();
-        gantiView('dashboard');
-      } else {
-        loadAppData(email);
-      }
+      loadAppData(email);
     } else {
       const nextCount = attempt.count + 1;
       const lockMs = nextCount >= 3 ? Math.min(nextCount * 10000, 60000) : 0;
@@ -2083,8 +2213,8 @@ function prosesLogout() {
 }
 
 function loadAppData(targetEmail = null) {
-  const emailParam = String(targetEmail || currentUserEmail || safeStorageGet('kas_rt_admin_email') || "").trim().toLowerCase();
-  callServer("restoreDataByEmail", emailParam ? { email: emailParam } : null, function(data) {
+  const emailParam = targetEmail || currentUserEmail || safeStorageGet('kas_rt_admin_email');
+  callServer("getAppData", emailParam ? { email: emailParam } : null, function(data) {
     if(data && typeof data === 'object' && !data.error) {
       globalData = normalisasiDataServer(data);
       simpanSnapshotAkunEmail(emailParam, globalData);
@@ -2122,16 +2252,16 @@ function dapatkanDaftarKategoriUnik() {
 
 function renderDashboard() {
   sinkronkanInputSettingIuran();
-  let inTotal = 0, outTotal = 0;
-  if(globalData.riwayat && Array.isArray(globalData.riwayat)) {
-    globalData.riwayat.forEach(r => {
-      let nom = Math.abs(Number(r.nominalAsli) || 0);
-      if(r.jenis === 'Keluar') outTotal += nom; else inTotal += nom;
-    });
+  const ringkasan = hitungRingkasanKategoriGlobal();
+
+  document.getElementById('saldoAwal').innerText = "Rp " + ringkasan.saldoKas.toLocaleString('id-ID');
+  document.getElementById('totMasuk').innerText = "Rp " + ringkasan.inTotal.toLocaleString('id-ID');
+  document.getElementById('totKeluar').innerText = "Rp " + ringkasan.outTotal.toLocaleString('id-ID');
+
+  const subInfoEl = document.getElementById('saldoKategoriGlobalInfo');
+  if (subInfoEl) {
+    subInfoEl.innerText = `Akumulasi Sisa ${ringkasan.allKats.length} Kategori: Rp ${ringkasan.akumulasiSisaKategori.toLocaleString('id-ID')}`;
   }
-  document.getElementById('saldoAwal').innerText = "Rp " + (inTotal - outTotal).toLocaleString('id-ID');
-  document.getElementById('totMasuk').innerText = "Rp " + inTotal.toLocaleString('id-ID');
-  document.getElementById('totKeluar').innerText = "Rp " + outTotal.toLocaleString('id-ID');
 
   let listHtml = "";
   if(globalData.riwayat && globalData.riwayat.length > 0) {
@@ -2157,6 +2287,7 @@ function renderDashboard() {
   dapatkanDaftarKategoriUnik().forEach(k => {
     selKat.innerHTML += `<option value="${escapeHTML(k)}">${escapeHTML(k)}</option>`;
   });
+  terapkanAutoTarifDinamis(false);
 }
 
 function toggleSettingIuran() {
@@ -2193,13 +2324,13 @@ function simpanSettingIuran() {
     nominal: nomTetap,
     iuran: nomTetap,
     iuranTetap: nomTetap,
-    iuranTidakTetap: nomTidakTetap,
-    email: currentUserEmail || safeStorageGet('kas_rt_admin_email') || ""
+    iuranTidakTetap: nomTidakTetap
   };
 
   if (!navigator.onLine) {
     enqueueOfflineActionSafe("updateSettingIuran", payloadTarif);
     sinkronkanInputSettingIuran();
+    terapkanAutoTarifDinamis(true);
     tampilNotifikasi(
       `Nominal iuran tersimpan offline & akan otomatis disinkronkan saat online:\n• Warga Tetap: Rp ${nomTetap.toLocaleString('id-ID')}\n• Warga Belum Tetap: Rp ${nomTidakTetap.toLocaleString('id-ID')}`,
       "✅ Pengaturan Tersimpan"
@@ -2219,6 +2350,7 @@ function simpanSettingIuran() {
     globalData.setting.iuranTidakTetap = nomTidakTetap;
     simpanSnapshotAkunEmail(currentUserEmail, globalData);
     sinkronkanInputSettingIuran();
+    terapkanAutoTarifDinamis(true);
     tampilNotifikasi(
       `Nominal iuran berhasil disimpan!\n• Warga Tetap: Rp ${nomTetap.toLocaleString('id-ID')}\n• Warga Belum Tetap: Rp ${nomTidakTetap.toLocaleString('id-ID')}`,
       "✅ Pengaturan Tersimpan"
@@ -2234,7 +2366,7 @@ function simpanSettingIuran() {
 }
 
 function prosesGantiEmailPIN() {
-  let em = document.getElementById('inputGantiEmail').value.trim().toLowerCase(); 
+  let em = document.getElementById('inputGantiEmail').value.trim(); 
   let pn = document.getElementById('inputGantiPin').value.trim();
   if(!em || !em.includes("@")) return tampilNotifikasi("Masukkan email baru yang valid!");
   if(pn.length < 4) return tampilNotifikasi("PIN minimal 4 karakter!");
@@ -2249,7 +2381,7 @@ function prosesGantiEmailPIN() {
       document.getElementById('lblAkunAktif').innerText = escapeHTML(em);
       document.getElementById('inputGantiEmail').value = "";
       document.getElementById('inputGantiPin').value = "";
-      tampilNotifikasi(res.msg || ("Akun diperbarui ke " + em + "! Data lama tetap tersimpan & bisa dipulihkan."));
+      tampilNotifikasi("Akun diperbarui & data diikat ke email " + em + "!");
     } else {
       tampilNotifikasi(res && res.msg ? res.msg : "Gagal memperbarui akun pengurus.");
     }
@@ -2270,7 +2402,7 @@ function konfirmasiResetData() {
         if (!navigator.onLine) {
           return tampilNotifikasi("Reset data database membutuhkan koneksi internet agar data di server juga terhapus bersih.");
         }
-        callServer("resetSemuaData", {pass: "HAPUS", confirm: "HAPUS", email: currentUserEmail || ""}, res => {
+        callServer("resetSemuaData", {pass: "HAPUS", confirm: "HAPUS"}, res => {
           bersihkanCacheLokalData();
           if (res && typeof res === 'object' && Array.isArray(res.warga)) {
             globalData = normalisasiDataServer(res);
@@ -2278,7 +2410,7 @@ function konfirmasiResetData() {
           simpanSnapshotAkunEmail(currentUserEmail, globalData);
           sinkronkanInputSettingIuran();
           renderDashboard();
-          fetch(buildApiUrl("restoreDataByEmail", currentUserEmail ? { email: currentUserEmail } : null))
+          fetch(buildApiUrl("getAppData", currentUserEmail ? { email: currentUserEmail } : null))
             .then(r => r.json())
             .then(fresh => {
               if (fresh && typeof fresh === 'object' && !fresh.error) {
@@ -2295,21 +2427,35 @@ function konfirmasiResetData() {
   });
 }
 
-function bukaFormTrxBaru(defaultNominal = null) {
+function bukaFormTrxBaru(defaultNominal = null, defaultKategori = null) {
   currentEditTrxId = null;
   isSubmittingTrx = false;
   setButtonBusy('btnSimpanTrx', false);
   document.getElementById('formSection').style.display = 'block';
   document.getElementById('judulFormTrx').innerText = "Mode Input Transaksi Baru";
   document.getElementById('btnSimpanTrx').innerText = "Simpan Transaksi";
-  const nomDefault = (Number(defaultNominal) > 0) ? Number(defaultNominal) : getNominalIuranKelompok('tetap');
-  document.getElementById('trxNominal').value = nomDefault;
   document.getElementById('tanggal').value = new Date().toISOString().split('T')[0];
   document.getElementById('trxUraian').value = "";
-  
   document.getElementById('inputWargaSearch').value = "";
   document.getElementById('selectedNoRumah').value = "";
   document.getElementById('selectedNamaWarga').value = "";
+
+  const selKat = document.getElementById('trxKategori');
+  if (selKat && defaultKategori) {
+    const katBaku = formatLabelKategoriBaku(defaultKategori);
+    const exists = Array.from(selKat.options).some(opt => normalizeKategoriKey(opt.value) === normalizeKategoriKey(katBaku));
+    if (exists) selKat.value = katBaku;
+  }
+
+  if (Number(defaultNominal) > 0) {
+    document.getElementById('trxNominal').value = Number(defaultNominal);
+    const infoEl = document.getElementById('autoTarifInfoText');
+    if (infoEl) {
+      infoEl.textContent = `⚡ Auto Tarif Terpilih: Rp ${Number(defaultNominal).toLocaleString('id-ID')}`;
+    }
+  } else {
+    terapkanAutoTarifDinamis(true);
+  }
 }
 
 function tutupForm() { 
@@ -2320,10 +2466,8 @@ function tutupForm() {
 }
 
 function catatTransaksiKeSistem(trxPayload, actionName = 'simpanTransaksi') {
-  const activeEmail = String(currentUserEmail || safeStorageGet('kas_rt_admin_email') || "").trim().toLowerCase();
   const normalizedPayload = Object.assign({}, trxPayload, {
-    kategori: formatLabelKategoriBaku(trxPayload && trxPayload.kategori ? trxPayload.kategori : "Lainnya"),
-    email: activeEmail
+    kategori: formatLabelKategoriBaku(trxPayload && trxPayload.kategori ? trxPayload.kategori : "Lainnya")
   });
   if (!Array.isArray(globalData.riwayat)) globalData.riwayat = [];
   if (actionName === 'simpanTransaksi') {
@@ -2339,7 +2483,7 @@ function catatTransaksiKeSistem(trxPayload, actionName = 'simpanTransaksi') {
     );
     if (idx !== -1) globalData.riwayat[idx] = normalizedPayload;
   }
-  simpanSnapshotAkunEmail(activeEmail, globalData);
+  simpanSnapshotAkunEmail(currentUserEmail, globalData);
 
   if (navigator.onLine) {
     fetch(buildApiUrl(actionName, normalizedPayload))
@@ -2347,7 +2491,7 @@ function catatTransaksiKeSistem(trxPayload, actionName = 'simpanTransaksi') {
       .then(data => {
         if (data && typeof data === 'object' && !data.error) {
           globalData = normalisasiDataServer(data);
-          simpanSnapshotAkunEmail(activeEmail, globalData);
+          simpanSnapshotAkunEmail(currentUserEmail, globalData);
           sinkronkanInputSettingIuran();
           renderDashboard();
           const profView = document.getElementById('viewProfilScan');
@@ -2430,7 +2574,7 @@ function submitTransaksi(e) {
 
     renderDashboard();
     tutupForm();
-    tampilNotifikasi("Transaksi Berhasil Disimpan!");
+    tampilNotifikasi("Transaksi Berhasil Disimpan & Saldo Kas Diperbarui!");
   } catch (err) {
     tampilNotifikasi("Terjadi gangguan saat menyimpan transaksi. Silakan coba lagi.");
   } finally {
@@ -2945,7 +3089,7 @@ function bayarKasDariProfil() {
   let w = globalData.warga ? globalData.warga.find(item => item.no.toString() === currentProfilNo.toString()) : null;
   const tarifAuto = w ? getNominalIuranWarga(w) : getNominalIuranKelompok('tetap');
   gantiView('dashboard'); 
-  bukaFormTrxBaru(tarifAuto); 
+  bukaFormTrxBaru(tarifAuto, "Iuran Bulanan"); 
   if (w) {
     pilihWargaSearch(w.no, w.nama);
   } else {
@@ -2997,6 +3141,7 @@ function bukaFormEditTrx(id) {
   document.getElementById('trxUraian').value = r.uraian || "";
   document.getElementById('trxNominal').value = Math.abs(Number(r.nominalAsli)) || 0;
   document.getElementById('btnSimpanTrx').innerText = "Update Transaksi";
+  terapkanAutoTarifDinamis(false);
   
   window.scrollTo({ top: formSec.offsetTop - 15, behavior: 'smooth' });
 }
@@ -3049,23 +3194,7 @@ function downloadBackupGoogleSheet() {
   
   let now = new Date();
   let tglStr = now.toISOString().split('T')[0];
-  
-  let inTot = 0, outTot = 0;
-  let katMasuk = {}, katKeluar = {};
-  if (globalData.riwayat) {
-    globalData.riwayat.forEach(r => {
-      let nom = Math.abs(Number(r.nominalAsli) || 0);
-      let katKey = normalizeKategoriKey(r.kategori);
-      if (r.jenis === 'Keluar') {
-        outTot += nom;
-        katKeluar[katKey] = (katKeluar[katKey] || 0) + nom;
-      } else {
-        inTot += nom;
-        katMasuk[katKey] = (katMasuk[katKey] || 0) + nom;
-      }
-    });
-  }
-  let saldo = inTot - outTot;
+  const ringkasan = hitungRingkasanKategoriGlobal();
 
   let csvContent = "\uFEFF";
   
@@ -3074,19 +3203,19 @@ function downloadBackupGoogleSheet() {
   csvContent += `Alamat Header,"${getHeaderAlamat().replace(/"/g, '""')}"\n`;
   csvContent += `Tarif Iuran Warga Tetap,Rp ${getNominalIuranKelompok('tetap')}\n`;
   csvContent += `Tarif Iuran Warga Belum Tetap,Rp ${getNominalIuranKelompok('tidak_tetap')}\n`;
-  csvContent += `Total Saldo Kas,Rp ${saldo}\n`;
-  csvContent += `Total Kas Masuk,Rp ${inTot}\n`;
-  csvContent += `Total Kas Keluar,Rp ${outTot}\n\n`;
+  csvContent += `Total Saldo Kas,Rp ${ringkasan.saldoKas}\n`;
+  csvContent += `Akumulasi Sisa Semua Kategori,Rp ${ringkasan.akumulasiSisaKategori}\n`;
+  csvContent += `Total Kas Masuk,Rp ${ringkasan.inTotal}\n`;
+  csvContent += `Total Kas Keluar,Rp ${ringkasan.outTotal}\n\n`;
 
-  csvContent += "=== RINGKASAN REKAP PER KATEGORI ===\n";
-  csvContent += "Kategori,Jenis,Total Nominal (Rp)\n";
-  dapatkanDaftarKategoriUnik().forEach(k => {
+  csvContent += "=== RINGKASAN REKAP & SISA PER KATEGORI ===\n";
+  csvContent += "Kategori,Masuk (Rp),Keluar (Rp),Sisa Kategori (Rp)\n";
+  ringkasan.allKats.forEach(k => {
     const kKey = normalizeKategoriKey(k);
-    let m = katMasuk[kKey] || 0;
-    let kNom = katKeluar[kKey] || 0;
-    if (m > 0) csvContent += `"${k}",Masuk,${m}\n`;
-    if (kNom > 0) csvContent += `"${k}",Keluar,${kNom}\n`;
-    if (m === 0 && kNom === 0) csvContent += `"${k}",-,0\n`;
+    const m = ringkasan.katMasuk[kKey] || 0;
+    const kNom = ringkasan.katKeluar[kKey] || 0;
+    const sisa = ringkasan.katSisa[kKey] || 0;
+    csvContent += `"${k}",${m},${kNom},${sisa}\n`;
   });
   csvContent += "\n";
 
@@ -3337,42 +3466,18 @@ function renderDaftarWargaPublikHTML() {
 
 function renderLaporan() {
   perbaruiHeaderAlamatUI();
-  let inTot = 0, outTot = 0;
-  let katMasuk = {}; let katKeluar = {}; let katRiwayat = {};
-
-  let allKats = dapatkanDaftarKategoriUnik();
-  allKats.forEach(k => {
-    const key = normalizeKategoriKey(k);
-    katMasuk[key] = 0;
-    katKeluar[key] = 0;
-    katRiwayat[key] = [];
-  });
-
-  if(globalData.riwayat && Array.isArray(globalData.riwayat)) {
-    globalData.riwayat.forEach(r => {
-      let nom = Math.abs(Number(r.nominalAsli) || 0);
-      let katLabel = formatLabelKategoriBaku(r.kategori || "Lainnya");
-      let katKey = normalizeKategoriKey(katLabel);
-      if(!katRiwayat[katKey]) katRiwayat[katKey] = [];
-      katRiwayat[katKey].push(r);
-
-      if(r.jenis === 'Keluar') {
-        outTot += nom;
-        katKeluar[katKey] = (katKeluar[katKey] || 0) + nom;
-      } else {
-        inTot += nom;
-        katMasuk[katKey] = (katMasuk[katKey] || 0) + nom;
-      }
-    });
-  }
-
-  let saldo = inTot - outTot;
+  const ringkasan = hitungRingkasanKategoriGlobal();
+  const allKats = ringkasan.allKats;
   const totalWargaCount = Array.isArray(globalData.warga) ? globalData.warga.length : 0;
 
-  let h = `<div class="card saldo-box"><div style="font-size:12px; color:#555; font-weight:bold;">Total Saldo Kas RT</div><div class="saldo-text">Rp ${saldo.toLocaleString('id-ID')}</div></div>
+  let h = `<div class="card saldo-box">
+      <div style="font-size:12px; color:#555; font-weight:bold;">Total Saldo Kas RT (Global)</div>
+      <div class="saldo-text">Rp ${ringkasan.saldoKas.toLocaleString('id-ID')}</div>
+      <div class="saldo-sub-info">Sisa Gabungan ${allKats.length} Kategori: Rp ${ringkasan.akumulasiSisaKategori.toLocaleString('id-ID')}</div>
+    </div>
     <div class="flex-container card" style="padding: 8px; margin-bottom:10px;">
-      <div class="box masuk"><b>Masuk</b><br><span>Rp ${inTot.toLocaleString('id-ID')}</span></div>
-      <div class="box keluar"><b>Keluar</b><br><span>Rp ${outTot.toLocaleString('id-ID')}</span></div>
+      <div class="box masuk"><b>Masuk</b><br><span>Rp ${ringkasan.inTotal.toLocaleString('id-ID')}</span></div>
+      <div class="box keluar"><b>Keluar</b><br><span>Rp ${ringkasan.outTotal.toLocaleString('id-ID')}</span></div>
     </div>`;
 
   if (isPublicMode) {
@@ -3406,36 +3511,28 @@ function renderLaporan() {
 
   allKats.forEach((k, idx) => {
     const katKey = normalizeKategoriKey(k);
-    let items = katRiwayat[katKey] || [];
-    let mNom = katMasuk[katKey] || 0;
-    let kNom = katKeluar[katKey] || 0;
+    let items = ringkasan.katRiwayat[katKey] || [];
+    let mNom = ringkasan.katMasuk[katKey] || 0;
+    let kNom = ringkasan.katKeluar[katKey] || 0;
+    let sisaKat = ringkasan.katSisa[katKey] || 0;
     let catId = "det-kat-" + katKey.replace(/[^a-z0-9]+/g, '-');
     let col = colorPalette[idx % colorPalette.length];
     let kSafe = k.replace(/'/g, "\\'");
     let btnEditKat = isPublicMode ? "" : `<button class="btn-aksi-sm btn-edit-sm" onclick="event.stopPropagation(); bukaModalEditKategori('${escapeHTML(kSafe)}')" style="padding:1px 5px; font-size:9px; margin-top:2px;">✏️ Edit</button>`;
 
-    let nominalRingkas = "";
-    if (mNom > 0 && kNom > 0) {
-      nominalRingkas = `
-        <div style="font-size:10px; font-weight:bold; color:#2E7D32; margin-top:2px;">M: Rp ${mNom.toLocaleString('id-ID')}</div>
-        <div style="font-size:10px; font-weight:bold; color:#C62828;">K: Rp ${kNom.toLocaleString('id-ID')}</div>`;
-    } else if (kNom > 0) {
-      nominalRingkas = `
-        <div style="font-weight:bold; font-size:13px; color:#C62828; margin-top:2px;">Rp ${kNom.toLocaleString('id-ID')}</div>
-        <div style="font-size:9px; color:#C62828;">Keluar</div>`;
-    } else {
-      nominalRingkas = `
-        <div style="font-weight:bold; font-size:13px; margin-top:2px;">Rp ${mNom.toLocaleString('id-ID')}</div>
-        <div style="font-size:9px; opacity:0.8;">Masuk</div>`;
-    }
+    const autoInfo = hitungAutoTarifDinamis(k, "Masuk", "");
+    const sisaWarna = sisaKat < 0 ? "#C62828" : "#1B5E20";
 
     katSectionHtml += `<div class="kat-card" style="background:${col.bg}; border-color:${col.border}; color:${col.text};" onclick="toggleKategori('${catId}')">
             <div style="font-weight:bold; font-size:11px; line-height:1.15;">${escapeHTML(k)}</div>
             ${btnEditKat ? `<div>${btnEditKat}</div>` : ''}
-            ${nominalRingkas}
+            <div style="font-weight:800; font-size:12.5px; color:${sisaWarna}; margin-top:2px;">Sisa: Rp ${sisaKat.toLocaleString('id-ID')}</div>
+            <div class="kat-sisa-pill" style="color:${col.text};">Auto: Rp ${autoInfo.nominal.toLocaleString('id-ID')}</div>
           </div>
           <div id="${catId}" class="kat-detail-box" style="display:none;">
-            <div style="font-weight:bold; color:${col.text}; margin-bottom:6px; border-bottom:1px solid #eee; padding-bottom:4px; font-size:12px;">Rincian: ${escapeHTML(k)}</div>`;
+            <div style="font-weight:bold; color:${col.text}; margin-bottom:6px; border-bottom:1px solid #eee; padding-bottom:4px; font-size:12px;">
+              Rincian: ${escapeHTML(k)} • Masuk: Rp ${mNom.toLocaleString('id-ID')} | Keluar: Rp ${kNom.toLocaleString('id-ID')} | <b>Sisa: Rp ${sisaKat.toLocaleString('id-ID')}</b>
+            </div>`;
 
     if(katKey.includes("iuran bulanan") || katKey.includes("bulanan")) {
       katSectionHtml += `<div style="margin-bottom:8px; background:#fff; padding:8px; border-radius:7px; border:1px solid #C8E6C9;">
@@ -3487,52 +3584,16 @@ function renderLaporan() {
 }
 
 function shareLaporanWA() {
-  let inTot = 0, outTot = 0;
-  let katMasuk = {}; let katKeluar = {};
-  let allKats = dapatkanDaftarKategoriUnik();
+  const ringkasan = hitungRingkasanKategoriGlobal();
+  const allKats = ringkasan.allKats;
+
+  let text = `*📊 LAPORAN KAS RT*\n📍 *${getHeaderAlamat()}*\nPer: _${new Date().toLocaleDateString('id-ID')}_\n=================\n💰 *SALDO:* Rp ${ringkasan.saldoKas.toLocaleString('id-ID')}\n📥 *Masuk:* Rp ${ringkasan.inTotal.toLocaleString('id-ID')}\n📤 *Keluar:* Rp ${ringkasan.outTotal.toLocaleString('id-ID')}\n\n*Sisa Per Kategori:*\n`;
+
   allKats.forEach(k => {
     const key = normalizeKategoriKey(k);
-    katMasuk[key] = 0;
-    katKeluar[key] = 0;
+    const sisa = ringkasan.katSisa[key] || 0;
+    text += `• ${k}: Rp ${sisa.toLocaleString('id-ID')}\n`;
   });
-
-  if(globalData.riwayat && Array.isArray(globalData.riwayat)) {
-    globalData.riwayat.forEach(r => { 
-      let nom = Math.abs(Number(r.nominalAsli) || 0);
-      let katKey = normalizeKategoriKey(r.kategori || "Lainnya");
-      if(r.jenis === 'Keluar') {
-        outTot += nom;
-        katKeluar[katKey] = (katKeluar[katKey] || 0) + nom;
-      } else {
-        inTot += nom;
-        katMasuk[katKey] = (katMasuk[katKey] || 0) + nom;
-      }
-    });
-  }
-
-  let saldo = inTot - outTot;
-  let text = `*📊 LAPORAN KAS RT*\n📍 *${getHeaderAlamat()}*\nPer: _${new Date().toLocaleDateString('id-ID')}_\n=================\n💰 *SALDO:* Rp ${saldo.toLocaleString('id-ID')}\n📥 *Masuk:* Rp ${inTot.toLocaleString('id-ID')}\n📤 *Keluar:* Rp ${outTot.toLocaleString('id-ID')}\n\n*Rincian Masuk:*\n`;
-
-  let hasMasuk = false;
-  allKats.forEach(k => {
-    const key = normalizeKategoriKey(k);
-    if ((katMasuk[key] || 0) > 0) {
-      text += `• ${k}: Rp ${katMasuk[key].toLocaleString('id-ID')}\n`;
-      hasMasuk = true;
-    }
-  });
-  if (!hasMasuk) text += `• -\n`;
-
-  let hasKeluar = false;
-  let keluarText = `\n*Rincian Keluar:*\n`;
-  allKats.forEach(k => {
-    const key = normalizeKategoriKey(k);
-    if ((katKeluar[key] || 0) > 0) {
-      keluarText += `• ${k}: Rp ${katKeluar[key].toLocaleString('id-ID')}\n`;
-      hasKeluar = true;
-    }
-  });
-  if (hasKeluar) text += keluarText;
 
   let pubUrl = window.location.origin + window.location.pathname + "?mode=publik";
   text += `\n💳 *TRANSFER KAS:* Rec.Bca 2465583655 ( yudi ariyanto )\n🔎 *CEK TRANSPARANSI*\n*RINCIAN KAS:*\n${pubUrl}`;
@@ -3969,7 +4030,7 @@ function renderCetakQR() {
 }
 
 function kirimOTPLupaPin() {
-  let email = document.getElementById('inputLupaEmail').value.trim().toLowerCase();
+  let email = document.getElementById('inputLupaEmail').value.trim();
   if (!email || !email.includes("@")) return tampilNotifikasi("Masukkan email pengurus yang valid!");
   resetTargetEmail = email;
   autoPulihkanDariEmailTerdaftar(email, true);
@@ -3993,7 +4054,7 @@ function kirimOTPLupaPin() {
 }
 
 function verifikasiDanResetPIN() {
-  let email = (resetTargetEmail || document.getElementById('inputLupaEmail').value || "").trim().toLowerCase();
+  let email = (resetTargetEmail || document.getElementById('inputLupaEmail').value || "").trim();
   let otp = document.getElementById('inputOTP').value.trim();
   let pinBaru = document.getElementById('inputPinBaru').value.trim();
   if (!email) return tampilNotifikasi("Email pemulihan tidak ditemukan. Ulangi dari menu Lupa PIN.");
