@@ -55,10 +55,20 @@ input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radiu
 .link-lupa { font-size: 12px; color: #1565C0; cursor: pointer; text-decoration: underline; display: inline-block; margin-bottom: 15px; font-weight: bold; margin-top: 5px; }
 .restore-status-pill { font-size: 11px; color: #1565C0; background: #E3F2FD; border: 1px solid #BBDEFB; border-radius: 6px; padding: 6px 8px; margin-bottom: 10px; display: none; text-align: left; }
 
-/* AUTO TARIF BAR DI FORM TRANSAKSI */
-.auto-tarif-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #E8F5E9; border: 1px solid #A5D6A7; border-radius: 7px; padding: 7px 10px; margin-top: 6px; font-size: 11px; color: #1B5E20; }
+/* AUTO TARIF & PEMBAGIAN OTOMATIS DI FORM TRANSAKSI */
+.auto-tarif-bar { display: flex; justify-content: space-between; align-items: center; gap: 6px; background: #E8F5E9; border: 1px solid #A5D6A7; border-radius: 7px; padding: 7px 10px; margin-top: 6px; font-size: 11px; color: #1B5E20; flex-wrap: wrap; }
 .btn-auto-tarif { background: #2E7D32; color: #fff; border: none; border-radius: 5px; padding: 4px 8px; font-size: 11px; font-weight: bold; cursor: pointer; white-space: nowrap; }
+.btn-auto-tarif.bagi { background: #1565C0; }
 .btn-auto-tarif:active { transform: scale(0.96); }
+.split-preview-box { margin-top: 6px; background: #E3F2FD; border: 1px solid #90CAF9; border-radius: 7px; padding: 7px 10px; font-size: 11px; color: #0D47A1; line-height: 1.4; display: none; }
+
+/* KOLOM AUTO TARIF MODEL KOLOM DI PENGATURAN */
+.kat-tarif-section { background: #F8FBF8; border: 1px solid #C8E6C9; border-radius: 8px; padding: 9px 10px; margin-bottom: 10px; }
+.kat-tarif-title { font-size: 12px; font-weight: 800; color: #1B5E20; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+.kat-tarif-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kat-tarif-item { background: #ffffff; border: 1px solid #DCEDC8; border-radius: 7px; padding: 6px 7px; }
+.kat-tarif-item label { margin-top: 0; margin-bottom: 3px; font-size: 11px; color: #2E7D32; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kat-tarif-item input { padding: 6px 8px; font-size: 12px; border-color: #A5D6A7; }
 
 /* KOLOM TRANSFER LAMAN PUBLIK */
 .transfer-publik-box { background: linear-gradient(135deg, #F1F8E9 0%, #E3F2FD 100%); border: 1px solid #A5D6A7; border-radius: 10px; padding: 11px 12px; margin-bottom: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.04); }
@@ -476,19 +486,28 @@ input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radiu
       </div>
 
       <div class="setting-tarif-hint">
-        <b>⚡ Auto Tarif Kelompok:</b> Nominal di bawah ini otomatis dipakai saat klik <b>Auto / Lunasi Cepat</b> sesuai status warga (Tetap vs Belum Tetap), serta jadi dasar hitungan otomatis tiap kategori.
+        <b>⚡ Auto Tarif Kelompok & Kategori:</b> Atur nominal iuran bulanan per kelompok warga, lalu atur kolom tarif semua kategori di bawah untuk auto-bagi nominal saat input transaksi.
       </div>
       <div class="setting-tarif-grid">
         <div>
           <label style="margin-top:0; color:#1565C0;">Iuran Warga Tetap (Rp)</label>
-          <input type="number" id="settingNominalIuranTetap" min="1" step="any">
+          <input type="number" id="settingNominalIuranTetap" min="1" step="any" oninput="renderKolomAutoTarifSemuaKategori()">
         </div>
         <div>
           <label style="margin-top:0; color:#E65100;">Iuran Belum Tetap (Rp)</label>
           <input type="number" id="settingNominalIuranTidakTetap" min="1" step="any">
         </div>
       </div>
-      <button class="btn-utama" id="btnSimpanIuran" onclick="simpanSettingIuran()" style="margin-bottom: 15px; background: #1565C0; padding: 10px 15px;">Simpan Nominal Iuran</button>
+
+      <div class="kat-tarif-section">
+        <div class="kat-tarif-title">
+          <span>📊 Auto Tarif Semua Kategori (Model Kolom)</span>
+          <span style="font-size:10px; color:#2E7D32;">Auto Bagi Nominal</span>
+        </div>
+        <div id="kolomAutoTarifKategori" class="kat-tarif-grid"></div>
+      </div>
+
+      <button class="btn-utama" id="btnSimpanIuran" onclick="simpanSettingIuran()" style="margin-bottom: 15px; background: #1565C0; padding: 10px 15px;">Simpan Nominal Iuran & Auto Tarif</button>
       <div style="border-top: 1px dashed #ccc; padding-top: 12px; margin-top: 10px;">
         <h4 style="color: #1565C0; margin: 0 0 8px 0; font-size: 13px;">Ganti Email & PIN Pengurus</h4>
         <label>Email Baru</label>
@@ -509,10 +528,10 @@ input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radiu
       <label>Tanggal</label>
       <input type="date" id="tanggal" required>
       <div class="flex-container">
-        <div style="flex: 1;"><label>Jenis</label><select id="trxJenis" onchange="terapkanAutoTarifDinamis()" required><option value="Masuk">Masuk</option><option value="Keluar">Keluar</option></select></div>
+        <div style="flex: 1;"><label>Jenis</label><select id="trxJenis" onchange="terapkanAutoTarifDinamis(false)" required><option value="Masuk">Masuk</option><option value="Keluar">Keluar</option></select></div>
         <div style="flex:1;">
           <label>Kategori</label>
-          <select id="trxKategori" onchange="terapkanAutoTarifDinamis()" required></select>
+          <select id="trxKategori" onchange="terapkanAutoTarifDinamis(true)" required></select>
         </div>
       </div>
       
@@ -525,11 +544,15 @@ input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radiu
       <input type="hidden" id="selectedNamaWarga" value="">
 
       <label>Uraian Keterangan</label><input type="text" id="trxUraian" required>
-      <label>Nominal (Rp)</label><input type="number" id="trxNominal" min="1" step="any" required>
+      <label>Nominal (Rp)</label><input type="number" id="trxNominal" min="1" step="any" oninput="updatePratinjauPembagianNominal()" required>
       <div class="auto-tarif-bar">
         <span id="autoTarifInfoText">⚡ Auto Tarif: Siap dihitung</span>
-        <button type="button" class="btn-auto-tarif" onclick="terapkanAutoTarifDinamis(true)">Hitung Auto Tarif</button>
+        <div style="display:flex; gap:4px;">
+          <button type="button" class="btn-auto-tarif" onclick="terapkanAutoTarifDinamis(true)">Isi Tarif</button>
+          <button type="button" class="btn-auto-tarif bagi" onclick="terapkanPembagianNominalKeUraian()">✂️ Auto Bagi</button>
+        </div>
       </div>
+      <div id="splitPreviewBox" class="split-preview-box"></div>
       <button type="submit" class="btn-utama" style="margin-top: 15px; background: #FF9800;" id="btnSimpanTrx">Simpan Transaksi</button>
       <button type="button" class="btn-utama" style="background: #9e9e9e;" onclick="tutupForm()">Batal</button>
     </form>
@@ -708,6 +731,7 @@ const WARGA_MULAI_BULAN_MAP_KEY = "kas_rt_warga_mulai_bulan_map";
 const ACCOUNT_DATA_PREFIX = "kas_rt_data_account_";
 const SECURITY_ATTEMPT_KEY = "kas_rt_secure_pro_attempts";
 const TARIF_CUSTOM_KEY = "kas_rt_tarif_iuran_custom";
+const TARIF_KATEGORI_MAP_KEY = "kas_rt_auto_tarif_kategori";
 const HEADER_ALAMAT_KEY = "kas_rt_header_alamat";
 const DEFAULT_HEADER_ALAMAT = "Lingkungan RT / RW";
 
@@ -781,6 +805,196 @@ function safeStorageRemove(key) {
   try {
     localStorage.removeItem(key);
   } catch (e) {}
+}
+
+/* AUTO TARIF PER KATEGORI (MODEL KOLOM) */
+function getKategoriTarifMap() {
+  try {
+    const raw = safeStorageGet(TARIF_KATEGORI_MAP_KEY, "{}");
+    const parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === "object") ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveKategoriTarifMap(mapObj) {
+  const cleanMap = {};
+  if (mapObj && typeof mapObj === "object") {
+    Object.keys(mapObj).forEach(k => {
+      const nKey = normalizeKategoriKey(k);
+      const val = Number(mapObj[k]);
+      if (nKey && Number.isFinite(val) && val > 0) {
+        cleanMap[nKey] = val;
+      }
+    });
+  }
+  safeStorageSet(TARIF_KATEGORI_MAP_KEY, JSON.stringify(cleanMap));
+  return cleanMap;
+}
+
+function getTarifKategoriDiatur(kategoriLabel) {
+  const katBaku = formatLabelKategoriBaku(kategoriLabel || "Iuran Bulanan");
+  if (isKategoriIuranBulanan(katBaku)) {
+    return getNominalIuranKelompok("tetap");
+  }
+  const key = normalizeKategoriKey(katBaku);
+  const map = getKategoriTarifMap();
+  if (map[key] && Number(map[key]) > 0) {
+    return Number(map[key]);
+  }
+  const srvMap = (globalData && globalData.setting && globalData.setting.kategoriTarif && typeof globalData.setting.kategoriTarif === "object")
+    ? globalData.setting.kategoriTarif
+    : null;
+  if (srvMap && srvMap[key] && Number(srvMap[key]) > 0) {
+    return Number(srvMap[key]);
+  }
+  return getNominalIuranKelompok("tetap");
+}
+
+function renderKolomAutoTarifSemuaKategori() {
+  const wrap = document.getElementById('kolomAutoTarifKategori');
+  if (!wrap) return;
+
+  const inpTetap = document.getElementById('settingNominalIuranTetap');
+  const tarifTetapAktif = (inpTetap && Number(inpTetap.value) > 0)
+    ? Number(inpTetap.value)
+    : getNominalIuranKelompok('tetap');
+
+  const allKats = dapatkanDaftarKategoriUnik().filter(k => !isKategoriIuranBulanan(k));
+  const map = getKategoriTarifMap();
+
+  let html = "";
+  allKats.forEach((kat, idx) => {
+    const key = normalizeKategoriKey(kat);
+    const val = (map[key] && Number(map[key]) > 0) ? Number(map[key]) : tarifTetapAktif;
+    const inputId = "katTarifInp_" + idx;
+    html += `<div class="kat-tarif-item">
+      <label for="${inputId}" title="${escapeHTML(kat)}">${escapeHTML(kat)} (Rp)</label>
+      <input type="number" id="${inputId}" data-kat-key="${escapeHTML(key)}" value="${val}" min="1" step="any" onchange="updateTarifKategoriKolom(this)">
+    </div>`;
+  });
+
+  wrap.innerHTML = html || `<div style="grid-column:1/-1; font-size:11px; color:#666;">Belum ada kategori tambahan.</div>`;
+}
+
+function updateTarifKategoriKolom(inputEl) {
+  if (!inputEl) return;
+  const key = normalizeKategoriKey(inputEl.getAttribute('data-kat-key') || '');
+  const val = Number(inputEl.value);
+  if (!key || !Number.isFinite(val) || val <= 0) return;
+
+  const map = getKategoriTarifMap();
+  map[key] = val;
+  saveKategoriTarifMap(map);
+
+  if (!globalData.setting) globalData.setting = getEmptyData().setting;
+  globalData.setting.kategoriTarif = Object.assign({}, map);
+  simpanSnapshotAkunEmail(currentUserEmail, globalData);
+  terapkanAutoTarifDinamis(false);
+}
+
+function kumpulkanTarifKategoriDariForm() {
+  const map = getKategoriTarifMap();
+  const inputs = document.querySelectorAll('#kolomAutoTarifKategori input[data-kat-key]');
+  inputs.forEach(inp => {
+    const key = normalizeKategoriKey(inp.getAttribute('data-kat-key') || '');
+    const val = Number(inp.value);
+    if (key && Number.isFinite(val) && val > 0) {
+      map[key] = val;
+    }
+  });
+  return saveKategoriTarifMap(map);
+}
+
+/* PEMBAGIAN OTOMATIS NOMINAL SAAT INPUT TRANSAKSI */
+function hitungPembagianNominalOtomatis(totalNominal, tarifSatuan) {
+  const total = Math.abs(Number(totalNominal) || 0);
+  const satuan = Math.abs(Number(tarifSatuan) || 0);
+  if (total <= 0 || satuan <= 0) {
+    return { valid: false, jumlahBagian: 0, tarif: satuan, sisa: 0, ringkasan: "" };
+  }
+  const jumlahBagian = Math.floor(total / satuan);
+  const sisa = Math.round(total - (jumlahBagian * satuan));
+  let ringkasan = "";
+  if (jumlahBagian <= 0) {
+    ringkasan = `Nominal Rp ${total.toLocaleString('id-ID')} < tarif Rp ${satuan.toLocaleString('id-ID')} (1 bagian sisa/parsial)`;
+  } else if (sisa === 0) {
+    ringkasan = `${jumlahBagian} bagian × Rp ${satuan.toLocaleString('id-ID')} = Rp ${total.toLocaleString('id-ID')} (pas tanpa sisa)`;
+  } else {
+    ringkasan = `${jumlahBagian} bagian × Rp ${satuan.toLocaleString('id-ID')} + sisa Rp ${sisa.toLocaleString('id-ID')}`;
+  }
+  return {
+    valid: true,
+    jumlahBagian: jumlahBagian,
+    tarif: satuan,
+    sisa: sisa,
+    ringkasan: ringkasan
+  };
+}
+
+function updatePratinjauPembagianNominal() {
+  const katEl = document.getElementById('trxKategori');
+  const jenisEl = document.getElementById('trxJenis');
+  const noEl = document.getElementById('selectedNoRumah');
+  const nomEl = document.getElementById('trxNominal');
+  const boxEl = document.getElementById('splitPreviewBox');
+  if (!katEl || !nomEl || !boxEl) return;
+
+  const katBaku = formatLabelKategoriBaku(katEl.value || "Iuran Bulanan");
+  const tarifInfo = hitungAutoTarifDinamis(
+    katBaku,
+    jenisEl ? jenisEl.value : "Masuk",
+    noEl ? noEl.value : ""
+  );
+  const totalNom = Number(nomEl.value);
+  if (!Number.isFinite(totalNom) || totalNom <= 0 || tarifInfo.nominal <= 0) {
+    boxEl.style.display = "none";
+    boxEl.innerHTML = "";
+    return;
+  }
+
+  const split = hitungPembagianNominalOtomatis(totalNom, tarifInfo.nominal);
+  const satuanLabel = isKategoriIuranBulanan(katBaku) ? "bulan" : "porsi/unit";
+  boxEl.style.display = "block";
+  boxEl.innerHTML = `<b>✂️ Auto Bagi (${escapeHTML(katBaku)}):</b> ${escapeHTML(split.ringkasan)}`
+    + (split.jumlahBagian > 0 ? ` • Estimasi: <b>${split.jumlahBagian} ${satuanLabel}</b>` : "");
+}
+
+function terapkanPembagianNominalKeUraian() {
+  const katEl = document.getElementById('trxKategori');
+  const jenisEl = document.getElementById('trxJenis');
+  const noEl = document.getElementById('selectedNoRumah');
+  const nomEl = document.getElementById('trxNominal');
+  const uraianEl = document.getElementById('trxUraian');
+  if (!katEl || !nomEl || !uraianEl) return;
+
+  const katBaku = formatLabelKategoriBaku(katEl.value || "Iuran Bulanan");
+  const tarifInfo = hitungAutoTarifDinamis(
+    katBaku,
+    jenisEl ? jenisEl.value : "Masuk",
+    noEl ? noEl.value : ""
+  );
+  const totalNom = Number(nomEl.value);
+  if (!Number.isFinite(totalNom) || totalNom <= 0) {
+    return tampilNotifikasi("Masukkan nominal terlebih dahulu agar bisa dibagi otomatis sesuai tarif kategori.");
+  }
+
+  const split = hitungPembagianNominalOtomatis(totalNom, tarifInfo.nominal);
+  updatePratinjauPembagianNominal();
+
+  if (split.jumlahBagian > 0) {
+    const satuanLabel = isKategoriIuranBulanan(katBaku) ? "Bulan" : "Bagian";
+    const infoBagi = split.sisa > 0
+      ? `${katBaku} (${split.jumlahBagian} ${satuanLabel} @Rp ${split.tarif.toLocaleString('id-ID')} + sisa Rp ${split.sisa.toLocaleString('id-ID')})`
+      : `${katBaku} (${split.jumlahBagian} ${satuanLabel} @Rp ${split.tarif.toLocaleString('id-ID')})`;
+
+    if (!uraianEl.value.trim()) {
+      uraianEl.value = infoBagi;
+    } else if (!uraianEl.value.includes("Bagian") && !uraianEl.value.includes("Bulan")) {
+      uraianEl.value = `${uraianEl.value.trim()} — ${infoBagi}`;
+    }
+  }
 }
 
 function getHeaderAlamat() {
@@ -1038,6 +1252,8 @@ function sinkronkanInputSettingIuran() {
     s.alamatHeader = alamatAktif;
     s.alamat = alamatAktif;
   }
+
+  renderKolomAutoTarifSemuaKategori();
 }
 
 function setRestoreStatusBanner(msg, isSuccess = false) {
@@ -1364,6 +1580,7 @@ function getEmptyData() {
   const defTetap = (customTarif && customTarif.iuranTetap) ? customTarif.iuranTetap : 50000;
   const defTidakTetap = (customTarif && customTarif.iuranTidakTetap) ? customTarif.iuranTidakTetap : 30000;
   const savedAlamat = safeStorageGet(HEADER_ALAMAT_KEY, DEFAULT_HEADER_ALAMAT) || DEFAULT_HEADER_ALAMAT;
+  const katMap = getKategoriTarifMap();
   return {
     warga: [],
     riwayat: [],
@@ -1373,6 +1590,7 @@ function getEmptyData() {
       iuranTidakTetap: defTidakTetap,
       alamatHeader: savedAlamat,
       alamat: savedAlamat,
+      kategoriTarif: katMap,
       kategori: ["Iuran Bulanan", "Sosial", "Kematian", "Kerja Bakti", "Iuran Darurat", "Jimpitan", "Pindah Saldo"]
     }
   };
@@ -1513,6 +1731,7 @@ function bersihkanCacheLokalData() {
   safeStorageRemove('kas_rt_last_view');
   safeStorageRemove(WARGA_KELOMPOK_MAP_KEY);
   safeStorageRemove(WARGA_MULAI_BULAN_MAP_KEY);
+  safeStorageRemove(TARIF_KATEGORI_MAP_KEY);
   safeStorageRemove(HEADER_ALAMAT_KEY);
   const accKey = getAccountStorageKey(currentUserEmail || safeStorageGet('kas_rt_admin_email'));
   if (accKey) safeStorageRemove(accKey);
@@ -1575,6 +1794,14 @@ function normalisasiDataServer(data) {
     saveTarifCustom(srvTetap, srvTidakTetap);
   }
 
+  const localKatMap = getKategoriTarifMap();
+  const srvKatMap = (sRaw.kategoriTarif && typeof sRaw.kategoriTarif === "object") ? sRaw.kategoriTarif : {};
+  const mergedKatMap = Object.assign({}, srvKatMap);
+  Object.keys(localKatMap).forEach(k => {
+    if (Number(localKatMap[k]) > 0) mergedKatMap[k] = Number(localKatMap[k]);
+  });
+  saveKategoriTarifMap(mergedKatMap);
+
   const localAlamat = safeStorageGet(HEADER_ALAMAT_KEY, "");
   const srvAlamat = String(sRaw.alamatHeader || sRaw.alamat || "").trim();
   const resolvedAlamat = (hasPendingAlamat && localAlamat)
@@ -1591,6 +1818,7 @@ function normalisasiDataServer(data) {
       iuranTidakTetap: resolvedTidakTetap,
       alamatHeader: resolvedAlamat,
       alamat: resolvedAlamat,
+      kategoriTarif: mergedKatMap,
       kategori: dedupKategori.length > 0 ? dedupKategori : base.setting.kategori
     }
   };
@@ -1777,10 +2005,9 @@ function hitungRingkasanKategoriGlobal() {
 /* AUTO TARIF DINAMIS PER KATEGORI & KELOMPOK WARGA */
 function hitungAutoTarifDinamis(kategoriLabel, jenisTrx, noRumahTerpilih = "") {
   const katBaku = formatLabelKategoriBaku(kategoriLabel || "Iuran Bulanan");
-  const jenisBaku = jenisTrx === "Keluar" ? "Keluar" : "Masuk";
   const noClean = String(noRumahTerpilih || "").trim();
 
-  if (noClean && Array.isArray(globalData.warga)) {
+  if (noClean && Array.isArray(globalData.warga) && isKategoriIuranBulanan(katBaku)) {
     const wObj = globalData.warga.find(x => String(x.no).trim() === noClean);
     if (wObj) {
       const tarifWarga = getNominalIuranWarga(wObj);
@@ -1792,31 +2019,12 @@ function hitungAutoTarifDinamis(kategoriLabel, jenisTrx, noRumahTerpilih = "") {
     }
   }
 
-  if (isKategoriIuranBulanan(katBaku)) {
-    const tarifTetap = getNominalIuranKelompok('tetap');
+  const tarifDiatur = getTarifKategoriDiatur(katBaku);
+  if (tarifDiatur > 0) {
     return {
-      nominal: tarifTetap,
-      sumber: `Auto Tarif Iuran Bulanan (Tetap)`
+      nominal: tarifDiatur,
+      sumber: `Auto Tarif ${katBaku}`
     };
-  }
-
-  const katKey = normalizeKategoriKey(katBaku);
-  const riwayatList = Array.isArray(globalData.riwayat) ? globalData.riwayat : [];
-  const cocok = riwayatList.filter(r =>
-    normalizeKategoriKey(r.kategori) === katKey &&
-    (r.jenis || "Masuk") === jenisBaku &&
-    Math.abs(Number(r.nominalAsli) || 0) > 0
-  );
-
-  if (cocok.length > 0) {
-    const totalCocok = cocok.reduce((acc, item) => acc + Math.abs(Number(item.nominalAsli) || 0), 0);
-    const rataRata = Math.round(totalCocok / cocok.length);
-    if (rataRata > 0) {
-      return {
-        nominal: rataRata,
-        sumber: `Auto Tarif Rata-rata ${katBaku} (${jenisBaku}, ${cocok.length}x)`
-      };
-    }
   }
 
   const fallbackNom = getNominalIuranKelompok('tetap');
@@ -1846,6 +2054,7 @@ function terapkanAutoTarifDinamis(forceOverwrite = true) {
   if (infoEl) {
     infoEl.textContent = `⚡ ${hasil.sumber}: Rp ${Number(hasil.nominal).toLocaleString('id-ID')}`;
   }
+  updatePratinjauPembagianNominal();
 }
 
 function filterInputWargaTrx() {
@@ -1888,6 +2097,8 @@ function pilihWargaSearch(no, nama) {
     hiddenNama.value = nama;
     if (!currentEditTrxId) {
       terapkanAutoTarifDinamis(true);
+    } else {
+      updatePratinjauPembagianNominal();
     }
   } else if(nama) {
     inp.value = nama;
@@ -1895,6 +2106,8 @@ function pilihWargaSearch(no, nama) {
     hiddenNama.value = nama;
     if (!currentEditTrxId) {
       terapkanAutoTarifDinamis(true);
+    } else {
+      updatePratinjauPembagianNominal();
     }
   } else {
     inp.value = "";
@@ -1902,6 +2115,8 @@ function pilihWargaSearch(no, nama) {
     hiddenNama.value = "";
     if (!currentEditTrxId) {
       terapkanAutoTarifDinamis(true);
+    } else {
+      updatePratinjauPembagianNominal();
     }
   }
   drop.style.display = 'none';
@@ -2313,18 +2528,21 @@ function simpanSettingIuran() {
     return tampilNotifikasi("Masukkan nominal iuran Warga Tetap dan Warga Belum Tetap yang valid (lebih dari 0).");
   }
 
+  const kategoriTarifMap = kumpulkanTarifKategoriDariForm();
   saveTarifCustom(nomTetap, nomTidakTetap);
   if (!globalData.setting) globalData.setting = getEmptyData().setting;
   globalData.setting.iuran = nomTetap;
   globalData.setting.iuranTetap = nomTetap;
   globalData.setting.iuranTidakTetap = nomTidakTetap;
+  globalData.setting.kategoriTarif = kategoriTarifMap;
   simpanSnapshotAkunEmail(currentUserEmail, globalData);
 
   const payloadTarif = {
     nominal: nomTetap,
     iuran: nomTetap,
     iuranTetap: nomTetap,
-    iuranTidakTetap: nomTidakTetap
+    iuranTidakTetap: nomTidakTetap,
+    kategoriTarif: kategoriTarifMap
   };
 
   if (!navigator.onLine) {
@@ -2332,7 +2550,7 @@ function simpanSettingIuran() {
     sinkronkanInputSettingIuran();
     terapkanAutoTarifDinamis(true);
     tampilNotifikasi(
-      `Nominal iuran tersimpan offline & akan otomatis disinkronkan saat online:\n• Warga Tetap: Rp ${nomTetap.toLocaleString('id-ID')}\n• Warga Belum Tetap: Rp ${nomTidakTetap.toLocaleString('id-ID')}`,
+      `Nominal iuran & auto tarif semua kategori tersimpan offline & akan otomatis disinkronkan saat online:\n• Warga Tetap: Rp ${nomTetap.toLocaleString('id-ID')}\n• Warga Belum Tetap: Rp ${nomTidakTetap.toLocaleString('id-ID')}`,
       "✅ Pengaturan Tersimpan"
     );
     return;
@@ -2345,14 +2563,16 @@ function simpanSettingIuran() {
       globalData = normalisasiDataServer(d);
     }
     saveTarifCustom(nomTetap, nomTidakTetap);
+    saveKategoriTarifMap(kategoriTarifMap);
     globalData.setting.iuran = nomTetap;
     globalData.setting.iuranTetap = nomTetap;
     globalData.setting.iuranTidakTetap = nomTidakTetap;
+    globalData.setting.kategoriTarif = kategoriTarifMap;
     simpanSnapshotAkunEmail(currentUserEmail, globalData);
     sinkronkanInputSettingIuran();
     terapkanAutoTarifDinamis(true);
     tampilNotifikasi(
-      `Nominal iuran berhasil disimpan!\n• Warga Tetap: Rp ${nomTetap.toLocaleString('id-ID')}\n• Warga Belum Tetap: Rp ${nomTidakTetap.toLocaleString('id-ID')}`,
+      `Nominal iuran & auto tarif kategori berhasil disimpan!\n• Warga Tetap: Rp ${nomTetap.toLocaleString('id-ID')}\n• Warga Belum Tetap: Rp ${nomTidakTetap.toLocaleString('id-ID')}`,
       "✅ Pengaturan Tersimpan"
     );
   }, {
@@ -2453,6 +2673,7 @@ function bukaFormTrxBaru(defaultNominal = null, defaultKategori = null) {
     if (infoEl) {
       infoEl.textContent = `⚡ Auto Tarif Terpilih: Rp ${Number(defaultNominal).toLocaleString('id-ID')}`;
     }
+    updatePratinjauPembagianNominal();
   } else {
     terapkanAutoTarifDinamis(true);
   }
@@ -2463,6 +2684,11 @@ function tutupForm() {
   currentEditTrxId = null;
   isSubmittingTrx = false;
   setButtonBusy('btnSimpanTrx', false);
+  const boxEl = document.getElementById('splitPreviewBox');
+  if (boxEl) {
+    boxEl.style.display = 'none';
+    boxEl.innerHTML = '';
+  }
 }
 
 function catatTransaksiKeSistem(trxPayload, actionName = 'simpanTransaksi') {
@@ -3175,6 +3401,13 @@ function bukaModalEditKategori(oldName) {
     onConfirm: function(newName) {
       if(newName && newName.trim() !== "" && formatLabelKategoriBaku(newName) !== cleanOld) {
         const cleanNew = formatLabelKategoriBaku(newName.trim());
+        const oldKey = normalizeKategoriKey(cleanOld);
+        const newKey = normalizeKategoriKey(cleanNew);
+        const map = getKategoriTarifMap();
+        if (map[oldKey] && !map[newKey]) {
+          map[newKey] = map[oldKey];
+          saveKategoriTarifMap(map);
+        }
         tutupNotifikasi();
         callServer("updateNamaKategori", {oldName: cleanOld, newName: cleanNew}, d => {
           if(d && !d.error) { globalData = normalisasiDataServer(d); simpanSnapshotAkunEmail(currentUserEmail, globalData); }
@@ -3209,13 +3442,14 @@ function downloadBackupGoogleSheet() {
   csvContent += `Total Kas Keluar,Rp ${ringkasan.outTotal}\n\n`;
 
   csvContent += "=== RINGKASAN REKAP & SISA PER KATEGORI ===\n";
-  csvContent += "Kategori,Masuk (Rp),Keluar (Rp),Sisa Kategori (Rp)\n";
+  csvContent += "Kategori,Auto Tarif (Rp),Masuk (Rp),Keluar (Rp),Sisa Kategori (Rp)\n";
   ringkasan.allKats.forEach(k => {
     const kKey = normalizeKategoriKey(k);
     const m = ringkasan.katMasuk[kKey] || 0;
     const kNom = ringkasan.katKeluar[kKey] || 0;
     const sisa = ringkasan.katSisa[kKey] || 0;
-    csvContent += `"${k}",${m},${kNom},${sisa}\n`;
+    const tarifKat = getTarifKategoriDiatur(k);
+    csvContent += `"${k}",${tarifKat},${m},${kNom},${sisa}\n`;
   });
   csvContent += "\n";
 
@@ -4058,34 +4292,39 @@ function verifikasiDanResetPIN() {
   let otp = document.getElementById('inputOTP').value.trim();
   let pinBaru = document.getElementById('inputPinBaru').value.trim();
   if (!email) return tampilNotifikasi("Email pemulihan tidak ditemukan. Ulangi dari menu Lupa PIN.");
-  if (!otp) return tampilNotifikasi("Kode OTP wajib diisi!");
+  if (!otp) return tampilNotifikasi("Masukkan kode OTP dari email!");
   if (!pinBaru || pinBaru.length < 4) return tampilNotifikasi("PIN baru minimal 4 karakter!");
-
-  setButtonBusy('btnSimpanPINBaru', true, "Menyimpan...");
-  callServer("verifikasiOTPDanGantiPIN", {
-    email: email,
-    otp: otp,
-    pinBaru: pinBaru,
-    newPin: pinBaru
-  }, r => {
+  setButtonBusy('btnSimpanPINBaru', true, "Memulihkan...");
+  callServer("verifikasiDanResetPIN", {email: email, otp: otp, pinBaru: pinBaru}, r => {
     setButtonBusy('btnSimpanPINBaru', false);
     if(r && r.success) {
       setAttemptState({ count: 0, lockUntil: 0 });
       currentUserEmail = email;
+      sessionStorage.setItem('kas_rt_admin_session_active', '1');
+      openedLoginFromPublic = false;
+      setModePublikUI(false);
       safeStorageSet('kas_rt_admin_email', email);
       safeStorageSet('kas_rt_admin_pin', pinBaru);
-      document.getElementById('inputLoginEmail').value = email;
-      document.getElementById('inputLoginPin').value = "";
-      resetTargetEmail = "";
-      loadAppData(email);
-      tampilNotifikasi("PIN berhasil diganti dan database untuk " + email + " sudah dipulihkan!");
+      document.getElementById('lblAkunAktif').innerText = escapeHTML(email);
+      callServer("getAppData", {email: email}, function(appData) {
+        if (appData && typeof appData === 'object' && !appData.error) {
+          globalData = normalisasiDataServer(appData);
+          simpanSnapshotAkunEmail(email, globalData);
+          sinkronkanInputSettingIuran();
+        } else {
+          const snap = muatSnapshotAkunEmail(email);
+          if (snap) globalData = snap;
+        }
+        gantiView('dashboard');
+        tampilNotifikasi("PIN berhasil direset & data akun " + email + " telah dipulihkan!");
+      }, { loaderText: "Memulihkan Data Akun..." });
     } else {
-      tampilNotifikasi(r && r.msg ? r.msg : "Gagal mengganti PIN. Periksa kembali kode OTP Anda.");
+      tampilNotifikasi(r && r.msg ? r.msg : "Kode OTP salah atau sudah kedaluwarsa.");
     }
   }, {
     requireOnline: true,
     loaderText: "Memverifikasi OTP & Memulihkan Data...",
-    onError: () => { setButtonBusy('btnSimpanPINBaru', false); tampilNotifikasi("Gagal menyimpan PIN baru. Coba lagi."); }
+    onError: () => { setButtonBusy('btnSimpanPINBaru', false); tampilNotifikasi("Gagal reset PIN. Periksa koneksi."); }
   });
 }
 </script>
