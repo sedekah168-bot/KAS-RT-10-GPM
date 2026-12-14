@@ -1270,8 +1270,10 @@ function getWargaObjDiFormTrx() {
 
 function adaWargaTerpilihDiFormTrx() {
   const noEl = document.getElementById('selectedNoRumah');
+  const nmEl = document.getElementById('selectedNamaWarga');
   const noVal = noEl ? String(noEl.value || "").trim() : "";
-  return Boolean(noVal || getWargaObjDiFormTrx());
+  const nmVal = nmEl ? String(nmEl.value || "").trim() : "";
+  return Boolean(noVal || nmVal || getWargaObjDiFormTrx());
 }
 
 function updatePratinjauPembagianNominal() {
@@ -4318,267 +4320,218 @@ function renderRekapRiwayatPublikHTML() {
 
 function renderDaftarWargaPublikHTML() {
   let listWarga = Array.isArray(globalData.warga) ? globalData.warga : [];
-  const inpFilter = document.getElementById('inputFilterWargaPublik');
-  const q = inpFilter ? inpFilter.value.toLowerCase().trim() : "";
+  let q = (document.getElementById('cariWargaLaporan') && document.getElementById('cariWargaLaporan').value)
+    ? document.getElementById('cariWargaLaporan').value.toLowerCase().trim()
+    : "";
 
-  if (q) {
-    listWarga = listWarga.filter(w =>
-      String(w.nama || "").toLowerCase().includes(q) ||
-      String(w.no || "").toLowerCase().includes(q)
-    );
-  }
+  let filtered = q
+    ? listWarga.filter(w => w.nama.toLowerCase().includes(q) || w.no.toString().toLowerCase().includes(q))
+    : listWarga;
 
   let curMonth = new Date().toISOString().slice(0, 7);
   let rowsHtml = "";
+  const shownWarga = (wargaPublikExpanded || q) ? filtered : filtered.slice(0, WARGA_PREVIEW_LIMIT);
+  const sisaWarga = Math.max(0, filtered.length - shownWarga.length);
 
-  if (listWarga.length > 0) {
-    const visibleList = wargaPublikExpanded ? listWarga : listWarga.slice(0, WARGA_PREVIEW_LIMIT);
-    const sisaCount = Math.max(0, listWarga.length - visibleList.length);
+  if (shownWarga.length > 0) {
+    shownWarga.forEach(w => {
+      let isPaid = Array.isArray(globalData.riwayat)
+        ? globalData.riwayat.some(r =>
+            r.noRumah && r.noRumah.toString() === w.no.toString() &&
+            r.jenis === 'Masuk' &&
+            isKategoriIuranBulanan(r.kategori) &&
+            String(r.tanggal || "").startsWith(curMonth)
+          )
+        : false;
+      const stBln = dapatkanStatusBulanIuranWarga(w.no);
+      const unpaidCount = stBln.unpaidMonths.length;
+      const klpLabel = labelKelompokWarga(getKelompokWarga(w));
 
-    visibleList.forEach(w => {
-      const noStr = String(w.no);
-      const isPaid = Array.isArray(globalData.riwayat) && globalData.riwayat.some(r =>
-        r.noRumah && String(r.noRumah) === noStr &&
-        r.jenis === 'Masuk' &&
-        isKategoriIuranBulanan(r.kategori) &&
-        String(r.tanggal || "").startsWith(curMonth)
-      );
-      const statusBadge = isPaid
-        ? `<span style="background:#E8F5E9; color:#2E7D32; border:1px solid #A5D6A7; padding:2px 7px; border-radius:999px; font-size:10px; font-weight:bold; white-space:nowrap;">LUNAS</span>`
-        : `<span style="background:#FFEBEE; color:#C62828; border:1px solid #FFCDD2; padding:2px 7px; border-radius:999px; font-size:10px; font-weight:bold; white-space:nowrap;">BELUM</span>`;
-      const klpBadge = wargaPublikRingkas ? "" : badgeKelompokWargaHTML(getKelompokWarga(w));
+      let badgeStatus = isPaid
+        ? `<span style="background:#E8F5E9; color:#2E7D32; border:1px solid #A5D6A7; padding:3px 8px; border-radius:999px; font-size:10px; font-weight:bold; white-space:nowrap;">LUNAS</span>`
+        : `<span style="background:#FFEBEE; color:#C62828; border:1px solid #EF5350; padding:3px 8px; border-radius:999px; font-size:10px; font-weight:bold; white-space:nowrap;">BELUM BAYAR</span>`;
 
-      rowsHtml += `<div class="warga-publik-row ${wargaPublikRingkas ? 'compact' : ''}" onclick="tampilProfilWarga('${escapeHTML(noStr)}', 'laporan')">
+      let subInfo = wargaPublikRingkas
+        ? `<span style="font-size:10px; color:#546E7A;">No.${escapeHTML(String(w.no))} • ${escapeHTML(klpLabel)}</span>`
+        : `<div style="font-size:11px; color:#777;">No. Rumah: ${escapeHTML(String(w.no))} • ${escapeHTML(klpLabel)}${unpaidCount > 0 ? ` • <span style="color:#C62828; font-weight:bold;">${unpaidCount} bln belum</span>` : ''}</div>`;
+
+      rowsHtml += `<div class="warga-publik-row ${wargaPublikRingkas ? 'compact' : ''}" onclick="tampilProfilWarga('${escapeHTML(String(w.no))}', 'laporan')">
         <div style="min-width:0; flex:1;">
           <div style="font-size:${wargaPublikRingkas ? '12px' : '13px'}; font-weight:bold; color:#1565C0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHTML(w.nama)}</div>
-          <div style="font-size:11px; color:#666;">No. ${escapeHTML(noStr)} ${klpBadge}</div>
+          ${subInfo}
         </div>
         <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
-          ${statusBadge}
-          <span style="font-size:11px; color:#888;">›</span>
+          ${badgeStatus}
+          <span style="font-size:11px; color:#999;">›</span>
         </div>
       </div>`;
     });
-
-    if (listWarga.length > WARGA_PREVIEW_LIMIT) {
-      rowsHtml += `<button type="button" class="btn-expand-warga" onclick="toggleExpandWarga('publik')">${wargaPublikExpanded ? 'Tampilkan Ringkas' : `Lihat Semua (${sisaCount} Warga Lainnya)`}</button>`;
-    }
   } else {
-    rowsHtml = `<div style="padding:12px 6px; text-align:center; color:#888; font-size:12px;">Belum ada data warga yang cocok.</div>`;
+    rowsHtml = `<div style="padding:14px 6px; text-align:center; color:#888; font-size:12px;">Belum ada data warga yang cocok.</div>`;
+  }
+
+  let btnMoreHtml = "";
+  if (!q && filtered.length > WARGA_PREVIEW_LIMIT) {
+    btnMoreHtml = `<button type="button" class="btn-expand-warga" onclick="toggleExpandWarga('publik')">${wargaPublikExpanded ? `Tampilkan Ringkas (${WARGA_PREVIEW_LIMIT} Warga)` : `Lihat Semua (${sisaWarga} Warga Lainnya)`}</button>`;
   }
 
   return `<div class="warga-publik-card">
-    <h3 style="color:#1565C0; font-size:14px; margin-bottom:4px;">👥 Daftar Warga & Status Iuran</h3>
-    <div style="font-size:11px; color:#666; margin-bottom:8px;">Ketuk baris warga untuk melihat detail bulan iuran & riwayat.</div>
-    <div class="warga-toolbar">
-      <input type="text" id="inputFilterWargaPublik" value="${escapeHTML(q)}" placeholder="Cari nama / no rumah..." onkeyup="renderDaftarWargaPublikDinamis()">
-      <button type="button" class="btn-chip-toggle ${wargaPublikRingkas ? 'active' : ''}" onclick="toggleModeRingkasWarga('publik')">Ringkas</button>
-      <button type="button" class="btn-chip-toggle ${wargaPublikExpanded ? 'active' : ''}" onclick="toggleExpandWarga('publik')">Semua (${listWarga.length})</button>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
+      <h3 style="color:#1565C0; font-size:14px; margin:0;">👥 Daftar Warga & Status Iuran</h3>
+      <div style="display:flex; gap:4px;">
+        <button type="button" class="btn-chip-toggle ${wargaPublikRingkas ? 'active' : ''}" onclick="toggleModeRingkasWarga('publik')">Ringkas</button>
+        <button type="button" class="btn-chip-toggle ${wargaPublikExpanded ? 'active' : ''}" onclick="toggleExpandWarga('publik')">Semua (${filtered.length})</button>
+      </div>
     </div>
-    <div id="listWargaPublikDinamis">${rowsHtml}</div>
+    <div style="font-size:11px; color:#666; margin-bottom:8px;">Ketuk nama warga untuk membuka kartu profil & rincian bulan iuran.</div>
+    <div style="max-height:${wargaPublikExpanded ? 'none' : '270px'}; overflow-y:${wargaPublikExpanded ? 'visible' : 'auto'};">
+      ${rowsHtml}
+    </div>
+    ${btnMoreHtml}
   </div>`;
 }
 
-function renderDaftarWargaPublikDinamis() {
-  const listEl = document.getElementById('listWargaPublikDinamis');
-  if (!listEl) {
-    renderLaporan();
-    return;
-  }
-
-  let listWarga = Array.isArray(globalData.warga) ? globalData.warga : [];
-  const inpFilter = document.getElementById('inputFilterWargaPublik');
-  const q = inpFilter ? inpFilter.value.toLowerCase().trim() : "";
-
-  if (q) {
-    listWarga = listWarga.filter(w =>
-      String(w.nama || "").toLowerCase().includes(q) ||
-      String(w.no || "").toLowerCase().includes(q)
-    );
-  }
-
-  let curMonth = new Date().toISOString().slice(0, 7);
-  if (listWarga.length === 0) {
-    listEl.innerHTML = `<div style="padding:12px 6px; text-align:center; color:#888; font-size:12px;">Belum ada data warga yang cocok.</div>`;
-    return;
-  }
-
-  const visibleList = wargaPublikExpanded ? listWarga : listWarga.slice(0, WARGA_PREVIEW_LIMIT);
-  const sisaCount = Math.max(0, listWarga.length - visibleList.length);
-  let html = "";
-
-  visibleList.forEach(w => {
-    const noStr = String(w.no);
-    const isPaid = Array.isArray(globalData.riwayat) && globalData.riwayat.some(r =>
-      r.noRumah && String(r.noRumah) === noStr &&
-      r.jenis === 'Masuk' &&
-      isKategoriIuranBulanan(r.kategori) &&
-      String(r.tanggal || "").startsWith(curMonth)
-    );
-    const statusBadge = isPaid
-      ? `<span style="background:#E8F5E9; color:#2E7D32; border:1px solid #A5D6A7; padding:2px 7px; border-radius:999px; font-size:10px; font-weight:bold; white-space:nowrap;">LUNAS</span>`
-      : `<span style="background:#FFEBEE; color:#C62828; border:1px solid #FFCDD2; padding:2px 7px; border-radius:999px; font-size:10px; font-weight:bold; white-space:nowrap;">BELUM</span>`;
-    const klpBadge = wargaPublikRingkas ? "" : badgeKelompokWargaHTML(getKelompokWarga(w));
-
-    html += `<div class="warga-publik-row ${wargaPublikRingkas ? 'compact' : ''}" onclick="tampilProfilWarga('${escapeHTML(noStr)}', 'laporan')">
-      <div style="min-width:0; flex:1;">
-        <div style="font-size:${wargaPublikRingkas ? '12px' : '13px'}; font-weight:bold; color:#1565C0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHTML(w.nama)}</div>
-        <div style="font-size:11px; color:#666;">No. ${escapeHTML(noStr)} ${klpBadge}</div>
-      </div>
-      <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
-        ${statusBadge}
-        <span style="font-size:11px; color:#888;">›</span>
-      </div>
-    </div>`;
-  });
-
-  if (listWarga.length > WARGA_PREVIEW_LIMIT) {
-    html += `<button type="button" class="btn-expand-warga" onclick="toggleExpandWarga('publik')">${wargaPublikExpanded ? 'Tampilkan Ringkas' : `Lihat Semua (${sisaCount} Warga Lainnya)`}</button>`;
-  }
-  listEl.innerHTML = html;
-}
-
 function renderLaporan() {
-  let c = document.getElementById('laporanContainer');
-  if (!c) return;
-  let html = "";
-
   const ringkasan = hitungRingkasanKategoriGlobal();
-  const inTotal = ringkasan.inTotal;
-  const outTotal = ringkasan.outTotal;
-  const saldoKas = ringkasan.saldoKas;
-  const allKats = ringkasan.allKats;
+  const tarifTetap = getNominalIuranKelompok('tetap');
+  const tarifTidakTetap = getNominalIuranKelompok('tidak_tetap');
+  const prevSearchVal = document.getElementById('cariWargaLaporan') ? document.getElementById('cariWargaLaporan').value : "";
 
-  if (isPublicMode) {
-    html += `<div class="saldo-global-top-box">
-      <h3 style="color:#1B5E20; font-size:13px; margin-bottom:2px;">Saldo Global Kas (Gabungan Semua Kategori)</h3>
-      <div class="saldo-global-text ${saldoKas < 0 ? 'minus' : ''}">Rp ${saldoKas.toLocaleString('id-ID')}</div>
-      <div class="saldo-sub-info">Akumulasi Sisa ${allKats.length} Kategori (Global): Rp ${ringkasan.akumulasiSisaKategori.toLocaleString('id-ID')}</div>
-    </div>`;
-
-    html += `<div class="card" style="padding:10px; margin-bottom:10px;">
-      <div class="publik-view-tabs">
-        <button type="button" id="btnTabPublikKategori" class="publik-tab-btn ${publikActiveTab === 'kategori' ? 'active' : ''}" onclick="switchPublikTab('kategori')">📊 Kategori Kas</button>
-        <button type="button" id="btnTabPublikWarga" class="publik-tab-btn ${publikActiveTab === 'warga' ? 'active' : ''}" onclick="switchPublikTab('warga')">👥 Daftar Warga</button>
-      </div>
-      <div class="flex-container">
-        <div class="box masuk"><b>Masuk</b><br>Rp ${inTotal.toLocaleString('id-ID')}</div>
-        <div class="box keluar"><b>Keluar</b><br>Rp ${outTotal.toLocaleString('id-ID')}</div>
-      </div>
-    </div>`;
-
-    html += `<div id="publikSectionWarga" style="display:${publikActiveTab === 'warga' ? 'block' : 'none'};">
-      ${renderDaftarWargaPublikHTML()}
-    </div>`;
-
-    html += `<div class="transfer-publik-box">
-      <div class="transfer-publik-top">
-        <div class="transfer-publik-title">💳 Transfer Kas RT</div>
-        <button type="button" id="btnSalinRekPublik" class="btn-salin-rek" onclick="salinRekeningPublik()">Salin Rek</button>
-      </div>
-      <div class="transfer-publik-rek">Rec.Bca 2465583655 ( yudi ariyanto )</div>
-      <div class="transfer-publik-note">Konfirmasi bukti transfer ke pengurus RT agar tercatat pada kas & iuran.</div>
-    </div>`;
-  } else {
-    html += `<div class="saldo-global-top-box">
-      <h3 style="color:#1B5E20; font-size:13px; margin-bottom:2px;">Saldo Global Kas (Gabungan Semua Kategori)</h3>
-      <div class="saldo-global-text ${saldoKas < 0 ? 'minus' : ''}">Rp ${saldoKas.toLocaleString('id-ID')}</div>
-      <div class="saldo-sub-info">Akumulasi Sisa ${allKats.length} Kategori (Global): Rp ${ringkasan.akumulasiSisaKategori.toLocaleString('id-ID')}</div>
-    </div>`;
-  }
-
-  let palette = [
-    {bg:"#E8F5E9", bd:"#A5D6A7", tx:"#2E7D32"},
-    {bg:"#E3F2FD", bd:"#90CAF9", tx:"#1565C0"},
-    {bg:"#FFF3E0", bd:"#FFCC80", tx:"#E65100"},
-    {bg:"#F3E5F5", bd:"#CE93D8", tx:"#6A1B9A"},
-    {bg:"#E0F2F1", bd:"#80CBC4", tx:"#00695C"},
-    {bg:"#FCE4EC", bd:"#F48FB1", tx:"#C2185B"},
-    {bg:"#EDE7F6", bd:"#B39DDB", tx:"#4527A0"},
-    {bg:"#E8EAF6", bd:"#9FA8DA", tx:"#283593"}
+  const paletKategori = [
+    { bg: '#E3F2FD', border: '#90CAF9', text: '#0D47A1', sub: '#1565C0' },
+    { bg: '#E8F5E9', border: '#A5D6A7', text: '#1B5E20', sub: '#2E7D32' },
+    { bg: '#FFF3E0', border: '#FFCC80', text: '#E65100', sub: '#EF6C00' },
+    { bg: '#F3E5F5', border: '#CE93D8', text: '#4A148C', sub: '#6A1B9A' },
+    { bg: '#E0F7FA', border: '#80DEEA', text: '#006064', sub: '#00838F' },
+    { bg: '#FCE4EC', border: '#F48FB1', text: '#880E4F', sub: '#AD1457' },
+    { bg: '#EDE7F6', border: '#B39DDB', text: '#311B92', sub: '#4527A0' },
+    { bg: '#F1F8E9', border: '#C5E1A5', text: '#33691E', sub: '#558B2F' }
   ];
 
-  let katHtml = `<div id="publikSectionKategori" style="display:${(!isPublicMode || publikActiveTab === 'kategori') ? 'block' : 'none'};">`;
-  katHtml += `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
-    <h3 style="color:#2E7D32; font-size:14px; margin:0;">📁 Rekap Per Kategori (Global)</h3>
-    <span style="font-size:11px; color:#546E7A; font-weight:bold;">${allKats.length} kategori</span>
-  </div>
-  <div class="kat-grid">`;
-
-  allKats.forEach((k, i) => {
+  let gridHtml = "";
+  ringkasan.allKats.forEach((k, idx) => {
     const kKey = normalizeKategoriKey(k);
-    const p = palette[i % palette.length];
+    const detId = "kat_det_" + idx;
     const m = ringkasan.katMasuk[kKey] || 0;
     const klr = ringkasan.katKeluar[kKey] || 0;
     const sisa = ringkasan.katSisa[kKey] || 0;
-    const detailId = "detKat_" + i;
+    const tema = paletKategori[idx % paletKategori.length];
+    const kEsc = escapeHTML(k);
+    const kSafe = k.replace(/'/g, "\\'");
 
-    const editBtn = isPublicMode ? "" : `<button type="button" onclick="event.stopPropagation(); bukaModalEditKategori('${escapeHTML(k.replace(/'/g, "\\'"))}');" style="background:#FF9800; color:#fff; border:none; border-radius:4px; padding:3px 7px; font-size:10px; font-weight:bold; cursor:pointer; float:right;">Edit Nama</button>`;
+    let trxs = ringkasan.katRiwayat[kKey] || [];
+    let detHtml = `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+      <b style="color:${tema.text};">Rincian Transaksi: ${kEsc}</b>
+      ${!isPublicMode ? `<button type="button" class="btn-aksi-sm btn-edit-sm" onclick="bukaModalEditKategori('${kSafe}')">Edit Nama</button>` : ''}
+    </div>`;
+    detHtml += `<div style="font-size:11px; color:#37474F; background:#F5F7F8; padding:6px 8px; border-radius:6px; margin-bottom:8px;">
+      Masuk: <b style="color:#2E7D32;">Rp ${m.toLocaleString('id-ID')}</b> • Keluar: <b style="color:#C62828;">Rp ${klr.toLocaleString('id-ID')}</b> • Sisa Kategori: <b style="color:${sisa < 0 ? '#C62828' : tema.text};">Rp ${sisa.toLocaleString('id-ID')}</b>
+    </div>`;
 
-    let subListHtml = "";
-    const listKatTrx = ringkasan.katRiwayat[kKey] || [];
-    if(listKatTrx.length > 0) {
-      listKatTrx.slice().reverse().forEach(r => {
-        subListHtml += `<div style="border-bottom:1px dashed #eee; padding:4px 0; font-size:11px;">
-          <b>${escapeHTML(r.tanggal)}</b> [${escapeHTML(r.jenis)}] - ${escapeHTML(r.warga || r.noRumah || 'Kas')} : <b>Rp ${(Math.abs(Number(r.nominalAsli))||0).toLocaleString('id-ID')}</b><br>
-          <span style="color:#666;">${escapeHTML(r.uraian || '-')}</span>
+    if (trxs.length > 0) {
+      trxs.slice().reverse().forEach(t => {
+        let uraianSub = t.uraian ? `<div style="font-size:11px; color:#666; margin-top:2px;">Ket: ${escapeHTML(t.uraian)}</div>` : "";
+        detHtml += `<div style="padding:5px 0; border-bottom:1px dashed #ddd;">
+          <div><b>${escapeHTML(t.tanggal)}</b> [${escapeHTML(t.jenis)}] ${escapeHTML(t.noRumah)} (${escapeHTML(t.warga)}): <b>Rp ${(Math.abs(Number(t.nominalAsli))||0).toLocaleString('id-ID')}</b></div>
+          ${uraianSub}
         </div>`;
       });
     } else {
-      subListHtml = `<div style="color:#888; font-size:11px;">Belum ada transaksi kategori ini.</div>`;
+      detHtml += `<div style="color:#888; font-style:italic;">Belum ada transaksi di kategori ini.</div>`;
     }
 
-    katHtml += `<div class="kat-card" style="background:${p.bg}; border-color:${p.bd}; color:${p.tx};" onclick="toggleKategori('${detailId}')">
-      <div style="font-size:12px; font-weight:bold; line-height:1.25;">${escapeHTML(k)}</div>
-      <div style="font-size:10.5px; margin-top:3px; font-weight:700;">M: Rp ${m.toLocaleString('id-ID')} | K: Rp ${klr.toLocaleString('id-ID')}</div>
-      <span class="kat-sisa-pill" style="color:${sisa < 0 ? '#C62828' : p.tx};">Sisa: Rp ${sisa.toLocaleString('id-ID')}</span>
-    </div>
-    <div id="${detailId}" class="kat-detail-box" style="display:none; border-color:${p.bd};">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; border-bottom:1px solid #eee; padding-bottom:4px;">
-        <b style="color:${p.tx};">Rincian ${escapeHTML(k)} (Sisa: Rp ${sisa.toLocaleString('id-ID')})</b>
-        ${editBtn}
-      </div>
-      <div style="max-height:180px; overflow-y:auto;">${subListHtml}</div>
+    gridHtml += `<div class="kat-card" style="background:${tema.bg}; border-color:${tema.border}; color:${tema.text};" onclick="toggleKategori('${detId}')">
+      <div style="font-size:11.5px; font-weight:800; line-height:1.25;">${kEsc}</div>
+      <div style="font-size:12px; font-weight:900; margin-top:3px; color:${sisa < 0 ? '#C62828' : tema.text};">Sisa: Rp ${sisa.toLocaleString('id-ID')}</div>
+      <span class="kat-sisa-pill" style="color:${tema.sub};">M Rp ${m.toLocaleString('id-ID')} • K Rp ${klr.toLocaleString('id-ID')}</span>
     </div>`;
+
+    gridHtml += `<div id="${detId}" class="kat-detail-box" style="display:none; border-color:${tema.border};">${detHtml}</div>`;
   });
 
-  katHtml += `</div></div>`;
-  html += katHtml;
+  const actionButtonsHtml = !isPublicMode
+    ? `<div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+        <button type="button" class="btn-utama" style="background:#00695C; flex:1; min-width:140px; margin-bottom:0;" onclick="downloadBackupGoogleSheet()">💾 Backup DB</button>
+        <button type="button" class="btn-utama btn-whatsapp" style="flex:1; min-width:140px; margin-bottom:0;" onclick="kirimLaporanWhatsApp()">📲 Kirim WA</button>
+      </div>
+      <button type="button" class="btn-utama" style="background:#1565C0; margin-bottom:12px; font-size:12px; padding:9px;" onclick="salinTeksLaporanWhatsApp()">📋 Salin Teks & Link Publik WA</button>`
+    : `<div style="display:flex; gap:8px; margin-bottom:12px;">
+        <button type="button" class="btn-utama btn-whatsapp" style="flex:1; margin-bottom:0; font-size:12px; padding:9px;" onclick="kirimLaporanWhatsApp()">📲 Bagikan ke WA</button>
+        <button type="button" class="btn-utama" style="background:#1565C0; flex:1; margin-bottom:0; font-size:12px; padding:9px;" onclick="salinTeksLaporanWhatsApp()">📋 Salin Teks WA</button>
+      </div>`;
 
-  if (isPublicMode) {
-    html += renderRekapRiwayatPublikHTML();
+  const searchBoxHtml = `<div class="card" style="padding: 10px 12px; margin-bottom: 10px; border: 1px solid #90CAF9; background: #F5F9FF;">
+    <input type="text" id="cariWargaLaporan" placeholder="🔍 Cari nama / no rumah warga..." onkeyup="filterWargaLaporan(); renderLaporan();" style="font-size: 13px; padding: 8px 10px; margin: 0; border-color: #64B5F6; background: #fff;">
+    <div id="hasilCariWargaLaporan" style="display:none; max-height: 180px; overflow-y: auto; background: #fff; border: 1px solid #ddd; border-radius: 6px; margin-top: 6px;"></div>
+  </div>`;
+
+  const switchTabsHtml = `<div class="publik-view-tabs">
+    <button type="button" id="btnTabPublikKategori" class="publik-tab-btn ${publikActiveTab === 'kategori' ? 'active' : ''}" onclick="switchPublikTab('kategori')">📊 Rekap & Kategori</button>
+    <button type="button" id="btnTabPublikWarga" class="publik-tab-btn ${publikActiveTab === 'warga' ? 'active' : ''}" onclick="switchPublikTab('warga')">👥 Status Warga (${Array.isArray(globalData.warga) ? globalData.warga.length : 0})</button>
+  </div>`;
+
+  const transferBoxHtml = `<div class="transfer-publik-box">
+    <div class="transfer-publik-top">
+      <span class="transfer-publik-title">💳 Transfer Kas RT</span>
+      <button type="button" id="btnSalinRekPublik" class="btn-salin-rek" onclick="salinRekeningPublik()">Salin Rek</button>
+    </div>
+    <div class="transfer-publik-rek">Rec.Bca 2465583655 ( yudi ariyanto )</div>
+    <div class="transfer-publik-note">Tarif Iuran: Tetap <b>Rp ${tarifTetap.toLocaleString('id-ID')}</b> • Belum Tetap <b>Rp ${tarifTidakTetap.toLocaleString('id-ID')}</b></div>
+  </div>`;
+
+  let h = `<div class="saldo-global-top-box">
+    <h3 style="color:#1B5E20; font-size:13px; margin-bottom:2px;">Saldo Global Kas (Gabungan Semua Kategori)</h3>
+    <div class="saldo-global-text ${ringkasan.saldoKas < 0 ? 'minus' : ''}">Rp ${ringkasan.saldoKas.toLocaleString('id-ID')}</div>
+    <div class="saldo-sub-info">Akumulasi Sisa ${ringkasan.allKats.length} Kategori: Rp ${ringkasan.akumulasiSisaKategori.toLocaleString('id-ID')}</div>
+  </div>`;
+
+  h += `<div class="flex-container card" style="padding: 10px;">
+    <div class="box masuk"><b>Masuk</b><br>Rp ${ringkasan.inTotal.toLocaleString('id-ID')}</div>
+    <div class="box keluar"><b>Keluar</b><br>Rp ${ringkasan.outTotal.toLocaleString('id-ID')}</div>
+  </div>`;
+
+  h += transferBoxHtml;
+  h += actionButtonsHtml;
+  h += searchBoxHtml;
+  h += switchTabsHtml;
+
+  h += `<div id="publikSectionKategori" style="display:${publikActiveTab === 'kategori' ? 'block' : 'none'};">`;
+  h += `<div style="font-size:11px; color:#546E7A; margin-bottom:6px; font-weight:bold;">Rekap Sisa per Kategori (Ketuk kartu untuk rincian)</div>`;
+  h += `<div class="kat-grid">${gridHtml}</div>`;
+  h += renderRekapRiwayatPublikHTML();
+  h += `</div>`;
+
+  h += `<div id="publikSectionWarga" style="display:${publikActiveTab === 'warga' ? 'block' : 'none'};">`;
+  h += renderDaftarWargaPublikHTML();
+  h += `</div>`;
+
+  document.getElementById('laporanContainer').innerHTML = h;
+
+  const inpSearchAfter = document.getElementById('cariWargaLaporan');
+  if (inpSearchAfter && prevSearchVal) {
+    inpSearchAfter.value = prevSearchVal;
   }
-
-  if (!isPublicMode) {
-    html += `<div class="card" style="margin-top: 10px;">
-      <button type="button" class="btn-utama" style="background:#00897B; margin-bottom:8px;" onclick="downloadBackupGoogleSheet()">📥 Download Backup Database (.CSV)</button>
-      <button type="button" class="btn-utama btn-whatsapp" style="margin-bottom:8px;" onclick="kirimLaporanWhatsApp()">📲 Bagikan Laporan ke WhatsApp</button>
-      <button type="button" class="btn-utama" style="background:#1565C0; margin-bottom:0;" onclick="salinTeksLaporanWhatsApp()">📋 Salin Teks Laporan & Link Publik</button>
-    </div>`;
-  }
-
-  c.innerHTML = html;
 }
 
 function renderRekapLengkap() {
-  let c = document.getElementById('listRiwayatLengkap'); let h = "";
+  let listHtml = "";
   if(globalData.riwayat && globalData.riwayat.length > 0) {
-    globalData.riwayat.slice().reverse().forEach(r => { 
+    globalData.riwayat.slice().reverse().forEach(r => {
       let keyId = r.baris || r.id;
       let katBaku = formatLabelKategoriBaku(r.kategori) || "Lainnya";
       let btnAdmin = isPublicMode ? "" : `
-        <div style="margin-top:5px;">
+        <div style="margin-top:4px; text-align:right;">
           <button class="btn-aksi-sm btn-edit-sm" onclick="bukaFormEditTrx('${escapeHTML(keyId)}')">Edit</button>
           <button class="btn-aksi-sm btn-del-sm" onclick="hapusTrx('${escapeHTML(keyId)}')">Hapus</button>
         </div>`;
-      h += `<div class="trx-item">
+      listHtml += `<div class="trx-item">
         <b>${escapeHTML(r.tanggal)}</b> - [${escapeHTML(katBaku)}] ${escapeHTML(r.noRumah)} (${escapeHTML(r.warga)})<br>
         ${escapeHTML(r.uraian)}: <b>Rp ${(Math.abs(Number(r.nominalAsli))||0).toLocaleString('id-ID')}</b>
         ${btnAdmin}
-      </div>`; 
+      </div>`;
     });
-  } else { h = "Belum ada transaksi."; }
-  c.innerHTML = h;
+  }
+  document.getElementById('listRiwayatLengkap').innerHTML = listHtml || "Belum ada riwayat transaksi.";
 }
 
 function pilihKelompokWargaView(kelompok) {
@@ -4591,31 +4544,22 @@ function pilihKelompokWargaView(kelompok) {
   if (tabTidakTetap) tabTidakTetap.classList.toggle('active', activeWargaKelompok === 'tidak_tetap');
   if (btnTambah) {
     btnTambah.textContent = activeWargaKelompok === 'tidak_tetap'
-      ? "+ Tambah Warga Belum Tetap"
-      : "+ Tambah Warga Tetap";
+      ? '+ Tambah Warga Belum Tetap'
+      : '+ Tambah Warga Tetap';
   }
-
   renderMasterPembagianKategori();
   renderWarga();
 }
 
-function updateCounterKelompokWarga() {
-  const list = Array.isArray(globalData.warga) ? globalData.warga : [];
-  let cTetap = 0;
-  let cTidakTetap = 0;
-  list.forEach(w => {
-    if (getKelompokWarga(w) === 'tidak_tetap') cTidakTetap += 1;
-    else cTetap += 1;
-  });
-  const elTetap = document.getElementById('countWargaTetap');
-  const elTidakTetap = document.getElementById('countWargaTidakTetap');
-  if (elTetap) elTetap.textContent = String(cTetap);
-  if (elTidakTetap) elTidakTetap.textContent = String(cTidakTetap);
-}
-
 function renderWarga() {
-  sinkronkanKelompokWargaKeData(globalData);
-  updateCounterKelompokWarga();
+  const allWarga = Array.isArray(globalData.warga) ? globalData.warga : [];
+  const tetapList = allWarga.filter(w => getKelompokWarga(w) === 'tetap');
+  const tidakTetapList = allWarga.filter(w => getKelompokWarga(w) === 'tidak_tetap');
+
+  const cntTetapEl = document.getElementById('countWargaTetap');
+  const cntTidakTetapEl = document.getElementById('countWargaTidakTetap');
+  if (cntTetapEl) cntTetapEl.textContent = String(tetapList.length);
+  if (cntTidakTetapEl) cntTidakTetapEl.textContent = String(tidakTetapList.length);
 
   const tabTetap = document.getElementById('tabWargaTetap');
   const tabTidakTetap = document.getElementById('tabWargaTidakTetap');
@@ -4624,315 +4568,104 @@ function renderWarga() {
   if (tabTidakTetap) tabTidakTetap.classList.toggle('active', activeWargaKelompok === 'tidak_tetap');
   if (btnTambah) {
     btnTambah.textContent = activeWargaKelompok === 'tidak_tetap'
-      ? "+ Tambah Warga Belum Tetap"
-      : "+ Tambah Warga Tetap";
+      ? '+ Tambah Warga Belum Tetap'
+      : '+ Tambah Warga Tetap';
   }
 
-  let c = document.getElementById('tabelWargaContainer');
-  let footerInfo = document.getElementById('wargaAdminFooterInfo');
-  let btnRingkas = document.getElementById('btnModeRingkasAdmin');
-  let btnExpand = document.getElementById('btnExpandWargaAdmin');
+  const btnRingkas = document.getElementById('btnModeRingkasAdmin');
+  const btnExpand = document.getElementById('btnExpandWargaAdmin');
+  const scrollBox = document.getElementById('tabelWargaContainer');
+  const footerInfo = document.getElementById('wargaAdminFooterInfo');
+  const q = (document.getElementById('inputCariWargaAdmin') && document.getElementById('inputCariWargaAdmin').value)
+    ? document.getElementById('inputCariWargaAdmin').value.toLowerCase().trim()
+    : "";
 
   if (btnRingkas) btnRingkas.classList.toggle('active', wargaAdminRingkas);
   if (btnExpand) btnExpand.classList.toggle('active', wargaAdminExpanded);
-  if (c) c.classList.toggle('expanded', wargaAdminExpanded);
+  if (scrollBox) scrollBox.classList.toggle('expanded', wargaAdminExpanded || Boolean(q));
 
-  const searchInp = document.getElementById('inputCariWargaAdmin');
-  const q = searchInp ? searchInp.value.toLowerCase().trim() : "";
+  const targetList = activeWargaKelompok === 'tidak_tetap' ? tidakTetapList : tetapList;
+  const filteredList = q
+    ? targetList.filter(w => String(w.nama || "").toLowerCase().includes(q) || String(w.no || "").toLowerCase().includes(q))
+    : targetList;
 
-  if(!globalData.warga || globalData.warga.length === 0) {
-    c.innerHTML = "<div style='padding:12px; text-align:center; color:#888;'>Belum ada data warga.</div>";
-    if (footerInfo) footerInfo.textContent = "0 warga";
-    return;
-  }
-
-  let filtered = globalData.warga.filter(w => getKelompokWarga(w) === activeWargaKelompok);
-  if (q) {
-    filtered = filtered.filter(w =>
-      String(w.nama || "").toLowerCase().includes(q) ||
-      String(w.no || "").toLowerCase().includes(q)
-    );
-  }
-
-  if (filtered.length === 0) {
-    c.innerHTML = `<div style='padding:12px; text-align:center; color:#888;'>Belum ada data pada ${labelKelompokWarga(activeWargaKelompok)} yang cocok.</div>`;
-    if (footerInfo) footerInfo.textContent = `0 ${labelKelompokWarga(activeWargaKelompok)}`;
-    return;
-  }
-
-  const visibleList = wargaAdminExpanded ? filtered : filtered.slice(0, WARGA_PREVIEW_LIMIT);
-  const sisaCount = Math.max(0, filtered.length - visibleList.length);
-
-  let h = `<table class="${wargaAdminRingkas ? 'warga-compact-table' : ''}"><tr><th>No</th><th>Nama</th>${wargaAdminRingkas ? '' : '<th>Kelompok</th>'}<th>Aksi</th></tr>`;
-  visibleList.forEach(w => { 
-    let noStr = String(w.no);
-    let klpWarga = getKelompokWarga(w);
-    let klpCell = wargaAdminRingkas ? '' : `<td>${badgeKelompokWargaHTML(klpWarga)}</td>`;
-    let btnCompact = wargaAdminRingkas
-      ? `<button class="btn-aksi-sm btn-qr-sm" onclick="event.stopPropagation(); cetakSatuanQR('${escapeHTML(noStr)}')">QR</button><button class="btn-aksi-sm btn-edit-sm" onclick="event.stopPropagation(); editWarga('${escapeHTML(noStr)}')">Ed</button><button class="btn-aksi-sm btn-del-sm" onclick="event.stopPropagation(); hapusWarga('${escapeHTML(noStr)}')">Hx</button>`
-      : `<button class="btn-aksi-sm btn-qr-sm" onclick="event.stopPropagation(); cetakSatuanQR('${escapeHTML(noStr)}')">QR</button><button class="btn-aksi-sm btn-edit-sm" onclick="event.stopPropagation(); editWarga('${escapeHTML(noStr)}')">Edit</button><button class="btn-aksi-sm btn-del-sm" onclick="event.stopPropagation(); hapusWarga('${escapeHTML(noStr)}')">Hapus</button>`;
-
-    h += `<tr>
-      <td><b>${escapeHTML(noStr)}</b></td>
-      <td><span class="warga-nama-klik" onclick="tampilProfilWarga('${escapeHTML(noStr)}', 'warga')" title="Buka kartu & input iuran warga">${escapeHTML(w.nama)}</span></td>
-      ${klpCell}
-      <td style="white-space:nowrap;">${btnCompact}</td>
-    </tr>`; 
-  });
-  h += "</table>";
-
-  if (filtered.length > WARGA_PREVIEW_LIMIT) {
-    h += `<button type="button" class="btn-expand-warga" onclick="toggleExpandWarga('admin')">${wargaAdminExpanded ? 'Ringkas Tampilan' : `Lihat Semua (${sisaCount} Warga Lainnya)`}</button>`;
-  }
-
-  c.innerHTML = h;
-  if (footerInfo) {
-    footerInfo.textContent = `Menampilkan ${visibleList.length} dari ${filtered.length} ${labelKelompokWarga(activeWargaKelompok)}`;
-  }
-}
-
-function cetakSatuanQR(no) {
-  singlePrintNo = no;
-  qrReturnView = 'warga';
-  gantiView('cetakQR');
-}
-
-function initCetakQRView(presetNo = null) {
-  const selPersonil = document.getElementById('qrSelectPersonil');
-  const chipsBox = document.getElementById('qrPresetChips');
-  const listWarga = Array.isArray(globalData.warga) ? globalData.warga : [];
-
-  if (selPersonil) {
-    let opts = `<option value="">-- Pilih Warga (1 Personil) --</option>`;
-    listWarga.forEach((w, idx) => {
-      opts += `<option value="${escapeHTML(String(w.no))}">${idx + 1}. No. ${escapeHTML(String(w.no))} - ${escapeHTML(w.nama)}</option>`;
-    });
-    selPersonil.innerHTML = opts;
-  }
-
-  if (chipsBox) {
-    let chipsHtml = "";
-    const totalW = listWarga.length;
-    if (totalW > 0) {
-      const step = 10;
-      for (let start = 1; start <= totalW; start += step) {
-        const end = Math.min(totalW, start + step - 1);
-        chipsHtml += `<button type="button" class="qr-chip-btn" onclick="terapkanPresetRentangQR(${start}, ${end})">${start}–${end}</button>`;
-      }
-    }
-    chipsBox.innerHTML = chipsHtml;
-  }
-
-  const layoutSel = document.getElementById('qrLayoutSelect');
-  if (layoutSel && !layoutSel.value) {
-    layoutSel.value = "auto";
-  }
-
-  if (presetNo !== null && presetNo !== undefined && String(presetNo).trim() !== "") {
-    setQrFilterMode('personil', String(presetNo).trim());
-  } else {
-    setQrFilterMode(qrFilterMode || 'semua');
-  }
-}
-
-function setQrFilterMode(mode, targetNo = null) {
-  qrFilterMode = mode || 'semua';
-
-  const tabSemua = document.getElementById('qrTabSemua');
-  const tabPersonil = document.getElementById('qrTabPersonil');
-  const tabRentang = document.getElementById('qrTabRentang');
-  const panelPersonil = document.getElementById('qrPanelPersonil');
-  const panelRentang = document.getElementById('qrPanelRentang');
-  const selPersonil = document.getElementById('qrSelectPersonil');
-
-  if (tabSemua) tabSemua.classList.toggle('active', qrFilterMode === 'semua');
-  if (tabPersonil) tabPersonil.classList.toggle('active', qrFilterMode === 'personil');
-  if (tabRentang) tabRentang.classList.toggle('active', qrFilterMode === 'rentang');
-
-  if (panelPersonil) panelPersonil.style.display = qrFilterMode === 'personil' ? 'block' : 'none';
-  if (panelRentang) panelRentang.style.display = qrFilterMode === 'rentang' ? 'block' : 'none';
-
-  if (qrFilterMode === 'personil' && selPersonil) {
-    if (targetNo) {
-      selPersonil.value = targetNo;
-    } else if (!selPersonil.value && globalData.warga && globalData.warga.length > 0) {
-      selPersonil.value = String(globalData.warga[0].no);
-    }
-  }
-
-  renderCetakQR();
-}
-
-function terapkanPresetRentangQR(dari, sampai) {
-  const inpDari = document.getElementById('qrRangeDari');
-  const inpSampai = document.getElementById('qrRangeSampai');
-  if (inpDari) inpDari.value = String(dari);
-  if (inpSampai) inpSampai.value = String(sampai);
-  renderCetakQR();
-}
-
-function dapatkanDaftarWargaTercetak() {
-  const listWarga = Array.isArray(globalData.warga) ? globalData.warga : [];
-  if (listWarga.length === 0) return [];
-
-  if (qrFilterMode === 'personil') {
-    const sel = document.getElementById('qrSelectPersonil');
-    const chosen = sel ? sel.value : "";
-    if (!chosen) return [];
-    return listWarga.filter(w => String(w.no) === String(chosen));
-  }
-
-  if (qrFilterMode === 'rentang') {
-    const rawDari = (document.getElementById('qrRangeDari') ? document.getElementById('qrRangeDari').value : "").trim();
-    const rawSampai = (document.getElementById('qrRangeSampai') ? document.getElementById('qrRangeSampai').value : "").trim();
-    if (!rawDari && !rawSampai) return listWarga;
-
-    const numDari = parseInt(rawDari, 10);
-    const numSampai = parseInt(rawSampai, 10);
-
-    if (!isNaN(numDari) || !isNaN(numSampai)) {
-      const minVal = !isNaN(numDari) ? numDari : 1;
-      const maxVal = !isNaN(numSampai) ? numSampai : listWarga.length;
-      const startIdx = Math.max(0, minVal - 1);
-      const endIdx = Math.min(listWarga.length - 1, maxVal - 1);
-
-      const byUrutan = [];
-      for (let i = startIdx; i <= endIdx; i++) {
-        if (listWarga[i]) byUrutan.push(listWarga[i]);
-      }
-
-      const byNoRumah = listWarga.filter(w => {
-        const n = parseInt(String(w.no).replace(/\D/g, ""), 10);
-        return !isNaN(n) && n >= minVal && n <= maxVal;
-      });
-
-      if (byNoRumah.length > 0 && rawDari && rawSampai) {
-        return byNoRumah;
-      }
-      return byUrutan;
-    }
-
-    const dLow = rawDari.toLowerCase();
-    const sLow = rawSampai.toLowerCase();
-    return listWarga.filter(w => {
-      const valNo = String(w.no || "").toLowerCase();
-      if (dLow && sLow) return valNo >= dLow && valNo <= sLow;
-      if (dLow) return valNo >= dLow;
-      if (sLow) return valNo <= sLow;
-      return true;
-    });
-  }
-
-  return listWarga;
-}
-
-function getLayoutCetakAktif() {
-  const sel = document.getElementById('qrLayoutSelect');
-  const val = sel ? sel.value : 'auto';
-  if (val === 'thermal') return 'thermal';
-  if (val === 'a4') return 'a4';
-  if (val === 'hemat') return 'hemat';
-  return 'auto';
-}
-
-function terapkanLayoutCetakQR() {
-  const container = document.getElementById('cetakQRContainer');
-  const badge = document.getElementById('qrLayoutBadge');
-  const mode = getLayoutCetakAktif();
-
-  if (container) {
-    container.classList.remove('layout-auto', 'layout-a4', 'layout-hemat', 'layout-thermal');
-    container.classList.add('layout-' + mode);
-  }
-
-  document.body.classList.remove('print-layout-thermal', 'print-layout-a4', 'print-layout-hemat');
-  if (mode === 'thermal') {
-    document.body.classList.add('print-layout-thermal');
-  } else if (mode === 'a4') {
-    document.body.classList.add('print-layout-a4');
-  } else if (mode === 'hemat') {
-    document.body.classList.add('print-layout-hemat');
-  }
-
-  const labelMap = {
-    auto: "Mode: Otomatis",
-    a4: "Mode: A4 / PDF (4 Kolom)",
-    hemat: "Mode: Super Hemat",
-    thermal: "Mode: Thermal 58mm"
-  };
-  if (badge) badge.textContent = labelMap[mode] || "Mode: Otomatis";
-}
-
-function eksekusiPrintQR() {
-  terapkanLayoutCetakQR();
-  window.print();
-}
-
-function renderCetakQR() {
-  let c = document.getElementById('cetakQRContainer');
-  let countInfo = document.getElementById('qrCountInfo');
-  const items = dapatkanDaftarWargaTercetak();
-
-  if (countInfo) {
-    countInfo.textContent = `${items.length} QR dipilih untuk dicetak`;
-  }
-
-  if(!items || items.length === 0) {
-    c.innerHTML = "<div style='grid-column: 1 / -1; text-align:center; padding:16px; color:#666; font-size:12px;'>Tidak ada data warga sesuai filter/rentang yang dipilih.</div>";
-    terapkanLayoutCetakQR();
-    return;
-  }
+  const shownList = (wargaAdminExpanded || q) ? filteredList : filteredList.slice(0, WARGA_PREVIEW_LIMIT);
+  const sisaCount = Math.max(0, filteredList.length - shownList.length);
 
   let h = "";
-  items.forEach(w => {
-    let qrUrl = "https://quickchart.io/qr?text=" + encodeURIComponent(w.no) + "&size=150";
-    let klpLabel = labelKelompokWarga(getKelompokWarga(w));
-    h += `<div class="cetak-card">
-      <div class="c-nama">${escapeHTML(w.nama)}</div>
-      <div class="c-no">No. ${escapeHTML(String(w.no))} • ${escapeHTML(klpLabel)}</div>
-      <img src="${qrUrl}" alt="QR ${escapeHTML(String(w.no))}">
-      <div class="c-sub">Scan Iuran Kas RT</div>
-    </div><div class="c-batas"></div>`;
-  });
+  if (shownList.length > 0) {
+    h = `<table class="warga-compact-table"><thead><tr><th>No</th><th>Nama Warga</th><th>Aksi</th></tr></thead><tbody>`;
+    shownList.forEach(w => {
+      let wNoEsc = escapeHTML(w.no);
+      let wNmEsc = escapeHTML(w.nama);
+      let wNoSafe = w.no.toString().replace(/'/g, "\\'");
+      let wNmSafe = w.nama.replace(/'/g, "\\'");
+      let tarifWarga = getNominalIuranWarga(w);
+      let infoBaris = wargaAdminRingkas
+        ? `<span style="font-size:10px; color:#546E7A;"> • Rp ${tarifWarga.toLocaleString('id-ID')}</span>`
+        : `<br><span style="font-size:10px; color:#607D8B;">${escapeHTML(labelKelompokWarga(getKelompokWarga(w)))} • Tarif Rp ${tarifWarga.toLocaleString('id-ID')}</span>`;
 
-  c.innerHTML = h;
-  terapkanLayoutCetakQR();
+      h += `<tr>
+        <td><b>${wNoEsc}</b></td>
+        <td>
+          <span class="warga-nama-klik" onclick="tampilProfilWarga('${wNoSafe}', 'warga')" title="Buka profil & input iuran warga">${wNmEsc}</span>
+          ${infoBaris}
+        </td>
+        <td>
+          <button class="btn-aksi-sm btn-edit-sm" onclick="bukaModalEditWarga('${wNoSafe}', '${wNmSafe}', '${getKelompokWarga(w)}')">Edit</button>
+          <button class="btn-aksi-sm btn-qr-sm" onclick="bukaCetakQRPersonil('${wNoSafe}')">QR</button>
+          <button class="btn-aksi-sm btn-del-sm" onclick="hapusWarga('${wNoSafe}')">Hapus</button>
+        </td>
+      </tr>`;
+    });
+    h += `</tbody></table>`;
+  } else {
+    h = `<div style="padding:14px; text-align:center; color:#888; font-size:12px;">Belum ada data pada ${escapeHTML(labelKelompokWarga(activeWargaKelompok))}.</div>`;
+  }
+
+  if (!q && filteredList.length > WARGA_PREVIEW_LIMIT) {
+    h += `<button type="button" class="btn-expand-warga" onclick="toggleExpandWarga('admin')">${wargaAdminExpanded ? `Ringkas (${WARGA_PREVIEW_LIMIT} Warga)` : `Tampilkan Semua (${sisaCount} Warga Lainnya)`}</button>`;
+  }
+
+  if (scrollBox) scrollBox.innerHTML = h;
+  if (footerInfo) {
+    footerInfo.textContent = `Menampilkan ${shownList.length} dari ${filteredList.length} ${labelKelompokWarga(activeWargaKelompok).toLowerCase()}`;
+  }
 }
 
 function bukaModalTambahWarga() {
-  const defaultKlp = activeWargaKelompok;
-  const defaultMulai = getBulanSekarangKey();
-  tampilNotifikasi("Tambah warga baru ke sistem:", "Tambah Data Warga", {
-    isInput: true, label1: "Nomor Rumah / Urut:", val1: "", label2: "Nama Lengkap Warga:", val2: "",
-    select3: { label: "Kelompok Warga:", val: defaultKlp },
-    month4: { label: "Mulai Bulan Tagihan Iuran:", val: defaultMulai },
-    showBatal: true, btnText: "Simpan Warga",
-    onConfirm: function(no, nama, kelompokVal, mulaiBulanVal) {
-      if(!no || !nama) return tampilNotifikasi("Nomor dan Nama wajib diisi!");
-      const cleanNo = String(no).trim();
-      const cleanNama = String(nama).trim();
-      const normKlp = normalizeKelompokWarga(kelompokVal || defaultKlp);
-      const normMulai = normalisasiMulaiBulan(mulaiBulanVal, getBulanSekarangKey());
-      tutupNotifikasi();
-
-      saveKelompokWarga(cleanNo, normKlp);
-      saveMulaiBulanWarga(cleanNo, normMulai);
-      activeWargaKelompok = normKlp;
-
-      if (!Array.isArray(globalData.warga)) globalData.warga = [];
-      const existsIdx = globalData.warga.findIndex(item => String(item.no).trim() === cleanNo);
-      const wargaPayload = { no: cleanNo, nama: cleanNama, kelompok: normKlp, mulaiBulan: normMulai };
-      if (existsIdx !== -1) {
-        globalData.warga[existsIdx] = Object.assign({}, globalData.warga[existsIdx], wargaPayload);
-      } else {
-        globalData.warga.push(wargaPayload);
+  const klpAktif = activeWargaKelompok;
+  const labelKlp = labelKelompokWarga(klpAktif);
+  const tarifKlp = getNominalIuranKelompok(klpAktif);
+  tampilNotifikasi(`Tambah warga baru ke ${labelKlp} (Tarif Iuran: Rp ${tarifKlp.toLocaleString('id-ID')}/bln):`, "Tambah Data Warga", {
+    isInput: true, label1: "No Rumah:", val1: "", label2: "Nama Warga:", val2: "",
+    select3: { label: "Kelompok Warga:", val: klpAktif },
+    month4: { label: "Mulai Bulan Tagihan Iuran:", val: getBulanSekarangKey() },
+    showBatal: true, btnText: "Simpan Warga", btnColor: "#2E7D32",
+    onConfirm: function(no, nama, klpVal, mulaiBulanVal) {
+      if(!no || !nama) {
+        isModalBusy = false;
+        return tampilNotifikasi("Nomor Rumah dan Nama Warga wajib diisi!");
       }
+      if(globalData.warga.some(w => w.no.toString().toLowerCase() === no.toString().toLowerCase())) {
+        isModalBusy = false;
+        return tampilNotifikasi("Nomor Rumah '" + no + "' sudah terdaftar!");
+      }
+      tutupNotifikasi();
+      const chosenKelompok = normalizeKelompokWarga(klpVal || klpAktif);
+      const chosenMulai = normalisasiMulaiBulan(mulaiBulanVal, getBulanSekarangKey());
+      saveKelompokWarga(no, chosenKelompok);
+      saveMulaiBulanWarga(no, chosenMulai);
+      globalData.warga.push({ no: no, nama: nama, kelompok: chosenKelompok, mulaiBulan: chosenMulai });
       simpanSnapshotAkunEmail(currentUserEmail, globalData);
+      activeWargaKelompok = chosenKelompok;
       renderWarga();
-
-      kirimAksiKeGS("tambahWarga", wargaPayload, d => {
+      kirimAksiKeGS("tambahWarga", {no: no, nama: nama, kelompok: chosenKelompok, mulaiBulan: chosenMulai}, d => {
         if(d && typeof d === 'object' && !d.error && Array.isArray(d.warga)) {
           globalData = normalisasiDataServer(d);
+          saveKelompokWarga(no, chosenKelompok);
+          saveMulaiBulanWarga(no, chosenMulai);
+          sinkronkanKelompokWargaKeData(globalData);
           simpanSnapshotAkunEmail(currentUserEmail, globalData);
           renderWarga();
         }
@@ -4941,52 +4674,39 @@ function bukaModalTambahWarga() {
   });
 }
 
-function editWarga(no) {
-  let w = globalData.warga.find(item => item.no.toString() === no.toString());
-  if(!w) return;
-  const currentKlp = getKelompokWarga(w);
-  const currentMulai = getMulaiBulanWarga(w) || getBulanSekarangKey();
-  tampilNotifikasi("Ubah data warga (" + w.nama + "):", "Edit Data Warga", {
-    isInput: true, label1: "Nomor Rumah / Urut:", val1: w.no, label2: "Nama Lengkap Warga:", val2: w.nama,
-    select3: { label: "Kelompok Warga:", val: currentKlp },
-    month4: { label: "Mulai Bulan Tagihan Iuran:", val: currentMulai },
-    showBatal: true, btnText: "Update Warga", btnColor: "#FF9800",
-    onConfirm: function(noBaru, namaBaru, kelompokBaru, mulaiBulanBaru) {
-      if(!noBaru || !namaBaru) return tampilNotifikasi("Nomor dan Nama wajib diisi!");
-      const cleanNoBaru = String(noBaru).trim();
-      const cleanNamaBaru = String(namaBaru).trim();
-      const normKlpBaru = normalizeKelompokWarga(kelompokBaru || currentKlp);
-      const normMulaiBaru = normalisasiMulaiBulan(mulaiBulanBaru, currentMulai);
-      tutupNotifikasi();
-
-      saveKelompokWarga(cleanNoBaru, normKlpBaru);
-      saveMulaiBulanWarga(cleanNoBaru, normMulaiBaru);
-      activeWargaKelompok = normKlpBaru;
-
-      if (Array.isArray(globalData.warga)) {
-        const idx = globalData.warga.findIndex(item => item.no.toString() === no.toString());
-        if (idx !== -1) {
-          globalData.warga[idx] = Object.assign({}, globalData.warga[idx], {
-            no: cleanNoBaru,
-            nama: cleanNamaBaru,
-            kelompok: normKlpBaru,
-            mulaiBulan: normMulaiBaru
-          });
-        }
+function bukaModalEditWarga(noLama, namaLama, kelompokLama = "tetap") {
+  const wObj = Array.isArray(globalData.warga) ? globalData.warga.find(w => w.no.toString() === noLama.toString()) : null;
+  const mulaiLama = wObj ? (getMulaiBulanWarga(wObj) || getBulanSekarangKey()) : getBulanSekarangKey();
+  tampilNotifikasi("Ubah data warga:", "Edit Data Warga", {
+    isInput: true, label1: "No Rumah Baru:", val1: noLama, label2: "Nama Warga Baru:", val2: namaLama,
+    select3: { label: "Kelompok Warga:", val: kelompokLama },
+    month4: { label: "Mulai Bulan Tagihan Iuran:", val: mulaiLama },
+    showBatal: true, btnText: "Simpan Perubahan", btnColor: "#FF9800",
+    onConfirm: function(noBaru, namaBaru, klpBaru, mulaiBulanBaru) {
+      if(!noBaru || !namaBaru) {
+        isModalBusy = false;
+        return tampilNotifikasi("Nomor Rumah dan Nama Warga wajib diisi!");
       }
-      simpanSnapshotAkunEmail(currentUserEmail, globalData);
-      renderWarga();
-
-      const payloadEdit = {
-        noLama: no,
-        no: cleanNoBaru,
-        nama: cleanNamaBaru,
-        kelompok: normKlpBaru,
-        mulaiBulan: normMulaiBaru
-      };
-      kirimAksiKeGS("editWarga", payloadEdit, d => {
+      tutupNotifikasi();
+      const chosenKelompok = normalizeKelompokWarga(klpBaru || kelompokLama);
+      const chosenMulai = normalisasiMulaiBulan(mulaiBulanBaru, mulaiLama);
+      saveKelompokWarga(noBaru, chosenKelompok);
+      saveMulaiBulanWarga(noBaru, chosenMulai);
+      if (Array.isArray(globalData.warga)) {
+        globalData.warga = globalData.warga.map(w => w.no.toString() === noLama.toString()
+          ? Object.assign({}, w, { no: noBaru, nama: namaBaru, kelompok: chosenKelompok, mulaiBulan: chosenMulai })
+          : w
+        );
+        simpanSnapshotAkunEmail(currentUserEmail, globalData);
+        activeWargaKelompok = chosenKelompok;
+        renderWarga();
+      }
+      kirimAksiKeGS("editWarga", {noLama: noLama, noBaru: noBaru, namaBaru: namaBaru, kelompok: chosenKelompok, mulaiBulan: chosenMulai}, d => {
         if(d && typeof d === 'object' && !d.error && Array.isArray(d.warga)) {
           globalData = normalisasiDataServer(d);
+          saveKelompokWarga(noBaru, chosenKelompok);
+          saveMulaiBulanWarga(noBaru, chosenMulai);
+          sinkronkanKelompokWargaKeData(globalData);
           simpanSnapshotAkunEmail(currentUserEmail, globalData);
           renderWarga();
         }
@@ -4996,16 +4716,14 @@ function editWarga(no) {
 }
 
 function hapusWarga(no) {
-  let w = globalData.warga.find(item => item.no.toString() === no.toString());
-  let nama = w ? w.nama : no;
-  tampilNotifikasi("Hapus warga '" + nama + "' (No: " + no + ")?", "Konfirmasi Hapus Warga", {
+  tampilNotifikasi("Yakin ingin menghapus data warga No. Rumah '" + no + "'?", "Hapus Data Warga", {
     isPengaman: true,
-    pengamanText: "<b>🛡️ NOTIVE PENGAMAN:</b> Pastikan data warga sudah sesuai sebelum dihapus dari daftar.",
+    pengamanText: "<b>🛡️ NOTIVE PENGAMAN:</b> Pastikan data warga yang dihapus sudah sesuai.",
     showBatal: true, btnText: "Ya, Hapus", btnColor: "#C62828",
     onConfirm: function() {
       tutupNotifikasi();
       if (Array.isArray(globalData.warga)) {
-        globalData.warga = globalData.warga.filter(item => item.no.toString() !== no.toString());
+        globalData.warga = globalData.warga.filter(w => w.no.toString() !== no.toString());
         simpanSnapshotAkunEmail(currentUserEmail, globalData);
         renderWarga();
       }
@@ -5020,65 +4738,251 @@ function hapusWarga(no) {
   });
 }
 
+function bukaCetakQRPersonil(no) {
+  singlePrintNo = String(no);
+  qrFilterMode = "personil";
+  qrReturnView = 'warga';
+  gantiView('cetakQR');
+}
+
+function setQrFilterMode(mode) {
+  qrFilterMode = mode || "semua";
+  document.getElementById('qrTabSemua').classList.toggle('active', qrFilterMode === 'semua');
+  document.getElementById('qrTabPersonil').classList.toggle('active', qrFilterMode === 'personil');
+  document.getElementById('qrTabRentang').classList.toggle('active', qrFilterMode === 'rentang');
+
+  document.getElementById('qrPanelPersonil').style.display = qrFilterMode === 'personil' ? 'block' : 'none';
+  document.getElementById('qrPanelRentang').style.display = qrFilterMode === 'rentang' ? 'block' : 'none';
+
+  renderCetakQR();
+}
+
+function isiOpsiPersonilQR(listWarga, selectedNo = null) {
+  const sel = document.getElementById('qrSelectPersonil');
+  if (!sel) return;
+  let opts = `<option value="">-- Pilih Warga --</option>`;
+  listWarga.forEach((w, idx) => {
+    const valNo = String(w.no);
+    opts += `<option value="${escapeHTML(valNo)}">${idx + 1}. No. ${escapeHTML(valNo)} - ${escapeHTML(w.nama)}</option>`;
+  });
+  sel.innerHTML = opts;
+  if (selectedNo && listWarga.some(w => String(w.no) === String(selectedNo))) {
+    sel.value = String(selectedNo);
+  } else if (listWarga.length > 0 && !sel.value) {
+    sel.value = String(listWarga[0].no);
+  }
+}
+
+function renderPresetRentangQR(totalWarga) {
+  const chipsEl = document.getElementById('qrPresetChips');
+  if (!chipsEl) return;
+  if (!totalWarga || totalWarga <= 0) {
+    chipsEl.innerHTML = "";
+    return;
+  }
+  const presets = [
+    { label: "1–10", dari: 1, sampai: Math.min(10, totalWarga) },
+    { label: "11–20", dari: 11, sampai: Math.min(20, totalWarga) },
+    { label: "21–30", dari: 21, sampai: Math.min(30, totalWarga) },
+    { label: "Semua (" + totalWarga + ")", dari: 1, sampai: totalWarga }
+  ].filter(p => p.dari <= totalWarga);
+
+  chipsEl.innerHTML = presets.map(p =>
+    `<button type="button" class="qr-chip-btn" onclick="terapkanPresetRentangQR(${p.dari}, ${p.sampai})">Urutan ${escapeHTML(p.label)}</button>`
+  ).join("");
+}
+
+function terapkanPresetRentangQR(dari, sampai) {
+  document.getElementById('qrRangeDari').value = String(dari);
+  document.getElementById('qrRangeSampai').value = String(sampai);
+  renderCetakQR();
+}
+
+function dapatkanDaftarWargaCetakQR() {
+  const listWarga = Array.isArray(globalData.warga) ? globalData.warga : [];
+  if (listWarga.length === 0) return [];
+
+  if (qrFilterMode === 'personil') {
+    const sel = document.getElementById('qrSelectPersonil');
+    const targetNo = (sel && sel.value) ? String(sel.value) : (singlePrintNo ? String(singlePrintNo) : "");
+    if (!targetNo) return [];
+    return listWarga.filter(w => String(w.no) === targetNo);
+  }
+
+  if (qrFilterMode === 'rentang') {
+    const dariRaw = (document.getElementById('qrRangeDari').value || "").trim();
+    const sampaiRaw = (document.getElementById('qrRangeSampai').value || "").trim();
+
+    if (!dariRaw && !sampaiRaw) return listWarga;
+
+    const dariNum = parseInt(dariRaw, 10);
+    const sampaiNum = parseInt(sampaiRaw, 10);
+
+    if (!isNaN(dariNum) || !isNaN(sampaiNum)) {
+      const startIdx = !isNaN(dariNum) ? Math.max(1, dariNum) : 1;
+      const endIdx = !isNaN(sampaiNum) ? Math.min(listWarga.length, sampaiNum) : listWarga.length;
+
+      const byIndex = listWarga.filter((_, idx) => {
+        const urutan = idx + 1;
+        return urutan >= startIdx && urutan <= endIdx;
+      });
+
+      if (byIndex.length > 0) return byIndex;
+    }
+
+    return listWarga.filter(w => {
+      const noNum = parseInt(String(w.no).replace(/\D+/g, ""), 10);
+      if (isNaN(noNum)) return false;
+      const minVal = !isNaN(dariNum) ? dariNum : -Infinity;
+      const maxVal = !isNaN(sampaiNum) ? sampaiNum : Infinity;
+      return noNum >= minVal && noNum <= maxVal;
+    });
+  }
+
+  return listWarga;
+}
+
+function terapkanLayoutCetakQR() {
+  const sel = document.getElementById('qrLayoutSelect');
+  const container = document.getElementById('cetakQRContainer');
+  const badge = document.getElementById('qrLayoutBadge');
+  const mode = sel ? sel.value : 'auto';
+
+  if (container) {
+    container.classList.remove('layout-auto', 'layout-a4', 'layout-hemat', 'layout-thermal');
+    container.classList.add('layout-' + mode);
+  }
+
+  document.body.classList.remove('print-layout-thermal', 'print-layout-a4', 'print-layout-hemat');
+  if (mode === 'thermal') document.body.classList.add('print-layout-thermal');
+  else if (mode === 'a4') document.body.classList.add('print-layout-a4');
+  else if (mode === 'hemat') document.body.classList.add('print-layout-hemat');
+
+  const labelMap = {
+    auto: "Mode: Otomatis",
+    a4: "Mode: A4 / PDF Grid",
+    hemat: "Mode: Kompak / Hemat",
+    thermal: "Mode: Thermal 58mm"
+  };
+  if (badge) badge.textContent = labelMap[mode] || "Mode: Otomatis";
+}
+
+function renderCetakQR() {
+  const listWarga = Array.isArray(globalData.warga) ? globalData.warga : [];
+  renderPresetRentangQR(listWarga.length);
+
+  const selectedList = dapatkanDaftarWargaCetakQR();
+  const container = document.getElementById('cetakQRContainer');
+  const countInfo = document.getElementById('qrCountInfo');
+
+  let h = "";
+  selectedList.forEach(w => {
+    let urlQr = "https://quickchart.io/qr?text=" + encodeURIComponent(w.no) + "&size=130";
+    h += `<div class="cetak-card">
+      <div class="c-nama">${escapeHTML(w.nama)}</div>
+      <div class="c-no">No: ${escapeHTML(w.no)}</div>
+      <img src="${urlQr}" alt="QR ${escapeHTML(w.no)}">
+      <div class="c-sub">Scan Kas RT</div>
+    </div>`;
+    h += `<div class="c-batas">--------------------------------</div>`;
+  });
+
+  if (!h) {
+    h = `<div style="grid-column: 1 / -1; text-align:center; padding:18px; color:#666; font-size:12px;">Tidak ada warga yang sesuai filter cetak QR saat ini.</div>`;
+  }
+
+  container.innerHTML = h;
+  terapkanLayoutCetakQR();
+
+  if (countInfo) {
+    countInfo.textContent = `${selectedList.length} dari ${listWarga.length} QR dipilih`;
+  }
+}
+
+function initCetakQRView(presetNo = null) {
+  const listWarga = Array.isArray(globalData.warga) ? globalData.warga : [];
+  isiOpsiPersonilQR(listWarga, presetNo);
+
+  if (presetNo) {
+    qrFilterMode = 'personil';
+  }
+  setQrFilterMode(qrFilterMode);
+}
+
+function eksekusiPrintQR() {
+  terapkanLayoutCetakQR();
+  window.print();
+}
+
+function renderScanManualList() {
+  filterCariManual();
+}
+
+function filterCariManual() {
+  let q = document.getElementById('inputCariManual').value.toLowerCase().trim();
+  let h = "";
+  if(globalData.warga) {
+    let filtered = globalData.warga.filter(w => w.nama.toLowerCase().includes(q) || w.no.toString().toLowerCase().includes(q));
+    if(filtered.length > 0) {
+      filtered.forEach(w => {
+        let klpLabel = labelKelompokWarga(getKelompokWarga(w));
+        let tarifWarga = getNominalIuranWarga(w);
+        h += `<div style="padding:10px; border-bottom:1px solid #eee; cursor:pointer; display:flex; justify-content:space-between; align-items:center;" onclick="tampilProfilWarga('${escapeHTML(w.no)}', 'scanManual')">
+          <div>
+            <b>${escapeHTML(w.nama)}</b><br>
+            <small style="color:#666;">No. Rumah: ${escapeHTML(w.no)} • ${escapeHTML(klpLabel)} • Rp ${tarifWarga.toLocaleString('id-ID')}/bln</small>
+          </div>
+          <span style="background:#FF9800; color:white; padding:5px 10px; border-radius:4px; font-weight:bold; font-size:11px;">Pilih</span>
+        </div>`;
+      });
+    } else h = "<p style='text-align:center; color:#888;'>Warga tidak ditemukan.</p>";
+  }
+  document.getElementById('hasilCariManual').innerHTML = h;
+}
+
 function kirimOTPLupaPin() {
   let em = document.getElementById('inputLupaEmail').value.trim();
-  if(!em || !em.includes("@")) return tampilNotifikasi("Masukkan alamat email yang valid!");
+  if(!em || !em.includes("@")) return tampilNotifikasi("Masukkan email pengurus yang valid!");
   autoPulihkanDariEmailTerdaftar(em, true);
   setButtonBusy('btnKirimOTP', true, "Mengirim...");
-  callServer("kirimOTPLupaPin", {email: em}, function(res) {
+  callServer("kirimKodeOTPLupaPin", {email: em}, function(res) {
     setButtonBusy('btnKirimOTP', false);
-    if(res && res.success) {
-      resetTargetEmail = em;
-      document.getElementById('lblEmailReset').innerText = em;
-      tampilNotifikasi("Kode OTP telah dikirim ke email Anda.");
-      gantiView('verifikasiOTP');
-    } else { tampilNotifikasi(res && res.msg ? res.msg : "Gagal mengirim kode OTP."); }
+    if(res && res.success) { 
+      resetTargetEmail = em; 
+      document.getElementById('lblEmailReset').innerText = escapeHTML(em); 
+      gantiView('verifikasiOTP'); 
+      tampilNotifikasi(res.msg || "Kode OTP telah dikirim ke email Anda."); 
+    } else {
+      tampilNotifikasi(res && res.msg ? res.msg : "Gagal mengirim kode OTP. Periksa kembali email terdaftar.");
+    }
   }, {
     requireOnline: true,
-    onError: () => { setButtonBusy('btnKirimOTP', false); tampilNotifikasi("Gagal mengirim OTP. Periksa koneksi internet."); }
+    onError: () => { setButtonBusy('btnKirimOTP', false); tampilNotifikasi("Gagal mengirim kode OTP. Periksa koneksi internet."); }
   });
 }
 
 function verifikasiDanResetPIN() {
   let otp = document.getElementById('inputOTP').value.trim(); let pinBaru = document.getElementById('inputPinBaru').value.trim();
-  if(!otp || !pinBaru) return tampilNotifikasi("Kode OTP dan PIN baru wajib diisi!");
-  if(pinBaru.length < 4) return tampilNotifikasi("PIN baru minimal 4 karakter!");
-  setButtonBusy('btnSimpanPINBaru', true, "Memulihkan...");
-  callServer("verifikasiDanResetPIN", {email: resetTargetEmail, otp: otp, pinBaru: pinBaru}, function(res) {
+  if(!otp || pinBaru.length < 4) return tampilNotifikasi("Kode OTP dan PIN baru (min. 4 karakter) wajib diisi!");
+  setButtonBusy('btnSimpanPINBaru', true, "Memproses...");
+  callServer("verifikasiOTPResetPIN", {email: resetTargetEmail, otp: otp, pinBaru: pinBaru}, function(res) {
     setButtonBusy('btnSimpanPINBaru', false);
-    if(res && res.success) {
+    if(res && res.success) { 
       setAttemptState({ count: 0, lockUntil: 0 });
-      currentUserEmail = resetTargetEmail;
-      sessionStorage.setItem('kas_rt_admin_session_active', '1');
-      openedLoginFromPublic = false;
-      setModePublikUI(false);
       safeStorageSet('kas_rt_admin_email', resetTargetEmail);
       safeStorageSet('kas_rt_admin_pin', pinBaru);
-      document.getElementById('lblAkunAktif').innerText = escapeHTML(resetTargetEmail);
-      tampilNotifikasi("PIN berhasil diperbarui & data dipulihkan!");
-      loadAppData(resetTargetEmail);
-    } else { tampilNotifikasi(res && res.msg ? res.msg : "Kode OTP salah atau kadaluarsa!"); }
+      autoPulihkanDariEmailTerdaftar(resetTargetEmail, true);
+      tampilNotifikasi("PIN berhasil direset & data akun dipulihkan! Silakan login."); 
+      document.getElementById('inputLoginEmail').value = resetTargetEmail;
+      document.getElementById('inputLoginPin').value = "";
+      gantiView('login'); 
+    } else {
+      tampilNotifikasi(res && res.msg ? res.msg : "Kode OTP tidak valid atau sudah kedaluwarsa.");
+    }
   }, {
     requireOnline: true,
-    onError: () => { setButtonBusy('btnSimpanPINBaru', false); tampilNotifikasi("Gagal reset PIN. Periksa koneksi internet."); }
+    onError: () => { setButtonBusy('btnSimpanPINBaru', false); tampilNotifikasi("Gagal memverifikasi OTP. Periksa koneksi internet."); }
   });
-}
-
-function renderScanManualList() { filterCariManual(); }
-function filterCariManual() {
-  let q = document.getElementById('inputCariManual').value.toLowerCase().trim(); let c = document.getElementById('hasilCariManual'); let h = "";
-  if(globalData.warga) {
-    let filtered = globalData.warga.filter(w => w.nama.toLowerCase().includes(q) || w.no.toString().toLowerCase().includes(q));
-    if(filtered.length > 0) {
-      filtered.forEach(w => {
-        h += `<div style="padding:10px 8px; border-bottom:1px solid #eee; cursor:pointer; display:flex; justify-content:space-between; align-items:center;" onclick="tampilProfilWarga('${escapeHTML(w.no)}', 'scanManual')">
-          <div><b>${escapeHTML(w.nama)}</b><br><span style="font-size:11px; color:#666;">No. ${escapeHTML(w.no)} • ${escapeHTML(labelKelompokWarga(getKelompokWarga(w)))}</span></div>
-          <span style="color:#1565C0; font-weight:bold; font-size:12px;">Buka ›</span>
-        </div>`;
-      });
-    } else { h = "<div style='padding:12px; text-align:center; color:#888;'>Tidak ditemukan.</div>"; }
-  }
-  c.innerHTML = h;
 }
 </script>
 </body>
