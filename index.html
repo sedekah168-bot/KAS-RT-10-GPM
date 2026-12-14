@@ -791,6 +791,7 @@ const SECURITY_ATTEMPT_KEY = "kas_rt_secure_pro_attempts";
 const TARIF_CUSTOM_KEY = "kas_rt_tarif_iuran_custom";
 const TARIF_KATEGORI_TETAP_KEY = "kas_rt_auto_tarif_kategori_tetap";
 const TARIF_KATEGORI_TIDAK_TETAP_KEY = "kas_rt_auto_tarif_kategori_tidak_tetap";
+const DELETED_KATEGORI_KEY = "kas_rt_deleted_kategori_keys";
 const HEADER_ALAMAT_KEY = "kas_rt_header_alamat";
 const DEFAULT_HEADER_ALAMAT = "Lingkungan RT / RW";
 const MAX_NOMINAL_AMAN = 1000000000;
@@ -824,7 +825,7 @@ const DEFAULT_KATEGORI_NOMINAL_TIDAK_TETAP = {
   "liburan": 500
 };
 
-/* MODE KEAMANAN: ANTI-DOUBLE INPUT, SECURE PRO & ANTI-ERROR */
+/* MODE KEAMANAN: ANTI-DOUBLE INPUT, ANTI-DUPLIKAT KATEGORI, SECURE PRO & ANTI-ERROR */
 let isSubmittingTrx = false;
 let trxSubmitLockUntil = 0;
 let lastTrxFingerprint = "";
@@ -926,19 +927,74 @@ function validasiEmailAman(rawEmail) {
 }
 
 function normalizeKategoriKey(rawKat) {
-  return bersihkanTeksAman(rawKat, 80).toLowerCase();
+  return bersihkanTeksAman(rawKat, 80)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function getDeletedKategoriSet() {
+  try {
+    const raw = JSON.parse(safeStorageGet(DELETED_KATEGORI_KEY, "[]"));
+    if (!Array.isArray(raw)) return new Set();
+    const s = new Set();
+    raw.forEach(item => {
+      const k = normalizeKategoriKey(item);
+      if (k) s.add(k);
+    });
+    return s;
+  } catch (e) {
+    return new Set();
+  }
+}
+
+function saveDeletedKategoriSet(setObj) {
+  const arr = [];
+  if (setObj && typeof setObj.forEach === "function") {
+    setObj.forEach(v => {
+      const k = normalizeKategoriKey(v);
+      if (k && !arr.includes(k)) arr.push(k);
+    });
+  }
+  safeStorageSet(DELETED_KATEGORI_KEY, JSON.stringify(arr));
+}
+
+function tandaiKategoriTerhapus(rawKat) {
+  const k = normalizeKategoriKey(rawKat);
+  if (!k) return;
+  const delSet = getDeletedKategoriSet();
+  delSet.add(k);
+  saveDeletedKategoriSet(delSet);
+}
+
+function batalkanTandaKategoriTerhapus(rawKat) {
+  const k = normalizeKategoriKey(rawKat);
+  if (!k) return;
+  const delSet = getDeletedKategoriSet();
+  if (delSet.has(k)) {
+    delSet.delete(k);
+    saveDeletedKategoriSet(delSet);
+  }
+}
+
+function isKategoriDihapus(rawKat) {
+  const k = normalizeKategoriKey(rawKat);
+  if (!k) return false;
+  return getDeletedKategoriSet().has(k);
 }
 
 function isKategoriIuranBulanan(rawKat) {
   const key = normalizeKategoriKey(rawKat);
-  return key === "iuran bulanan" || key.includes("iuran bulanan") || key === "kas bulanan";
+  if (isKategoriDihapus(key)) return false;
+  return key === "iuran bulanan" || key.includes("iuran bulanan");
 }
 
-function formatLabelKategoriBaku(rawKat) {
+function formatLabelKategoriBaku(rawKat, ignoreDeletedCheck = false) {
   const cleaned = bersihkanTeksAman(rawKat, 80);
   const key = normalizeKategoriKey(cleaned);
   if (!key) return "";
-  if (key === "iuran bulanan" || key === "kas bulanan") return "Iuran Bulanan";
+  if (!ignoreDeletedCheck && isKategoriDihapus(key)) return "";
+  if (key === "iuran bulanan") return "Iuran Bulanan";
   if (key === "sosial") return "Sosial";
   if (key === "kematian" || key === "lelayu") return cleaned.toLowerCase() === "lelayu" ? "Lelayu" : "Kematian";
   if (key === "rukem") return "Rukem";
@@ -994,7 +1050,7 @@ function saveKategoriTarifMap(mapObj, kelompok = "tetap") {
     Object.keys(mapObj).forEach(k => {
       const nKey = normalizeKategoriKey(k);
       const val = parseNominalAman(mapObj[k], true);
-      if (nKey && val !== null) {
+      if (nKey && !isKategoriDihapus(nKey) && val !== null) {
         cleanMap[nKey] = val;
       }
     });
@@ -1005,10 +1061,11 @@ function saveKategoriTarifMap(mapObj, kelompok = "tetap") {
 
 function getTarifKategoriDiatur(kategoriLabel, kelompok = "tetap") {
   const normKlp = normalizeKelompokWarga(kelompok);
-  const katBaku = formatLabelKategoriBaku(kategoriLabel || "Iuran Bulanan");
+  const katBaku = formatLabelKategoriBaku(kategoriLabel || "") || bersihkanTeksAman(kategoriLabel || "", 80);
   const key = normalizeKategoriKey(katBaku);
-  const map = getKategoriTarifMap(normKlp);
+  if (!key || isKategoriDihapus(key)) return 0;
 
+  const map = getKategoriTarifMap(normKlp);
   if (Object.prototype.hasOwnProperty.call(map, key)) {
     const localVal = parseNominalAman(map[key], true);
     if (localVal !== null) return localVal;
@@ -1028,7 +1085,7 @@ function getTarifKategoriDiatur(kategoriLabel, kelompok = "tetap") {
   if (Object.prototype.hasOwnProperty.call(defaults, key)) {
     return defaults[key];
   }
-  return normKlp === "tidak_tetap" ? 1000 : 2000;
+  return 0;
 }
 
 function perbaruiRingkasanTotalBlokTerpisah() {
@@ -1072,7 +1129,7 @@ function renderKolomAutoTarifSemuaKategori() {
         <input type="number" id="${inputId}" data-klp="tetap" data-kat-key="${escapeHTML(key)}" value="${val}" min="0" max="${MAX_NOMINAL_AMAN}" step="any" oninput="updateTarifKategoriKolom(this)" onchange="updateTarifKategoriKolom(this)">
       </div>`;
     });
-    wrapTetap.innerHTML = htmlTetap || `<div style="grid-column:1/-1; font-size:11px; color:#666;">Belum ada kategori.</div>`;
+    wrapTetap.innerHTML = htmlTetap || `<div style="grid-column:1/-1; font-size:11px; color:#666;">Belum ada kategori aktif.</div>`;
   }
 
   if (wrapTidakTetap) {
@@ -1090,7 +1147,7 @@ function renderKolomAutoTarifSemuaKategori() {
         <input type="number" id="${inputId}" data-klp="tidak_tetap" data-kat-key="${escapeHTML(key)}" value="${val}" min="0" max="${MAX_NOMINAL_AMAN}" step="any" oninput="updateTarifKategoriKolom(this)" onchange="updateTarifKategoriKolom(this)">
       </div>`;
     });
-    wrapTidakTetap.innerHTML = htmlTidakTetap || `<div style="grid-column:1/-1; font-size:11px; color:#666;">Belum ada kategori.</div>`;
+    wrapTidakTetap.innerHTML = htmlTidakTetap || `<div style="grid-column:1/-1; font-size:11px; color:#666;">Belum ada kategori aktif.</div>`;
   }
 
   perbaruiRingkasanTotalBlokTerpisah();
@@ -1101,7 +1158,7 @@ function updateTarifKategoriKolom(inputEl) {
   const klp = normalizeKelompokWarga(inputEl.getAttribute('data-klp') || 'tetap');
   const key = normalizeKategoriKey(inputEl.getAttribute('data-kat-key') || '');
   const val = parseNominalAman(inputEl.value, true);
-  if (!key || val === null) return;
+  if (!key || isKategoriDihapus(key) || val === null) return;
 
   const map = getKategoriTarifMap(klp);
   map[key] = val;
@@ -1131,7 +1188,7 @@ function kumpulkanTarifKategoriDariForm(kelompok = 'tetap') {
   inputs.forEach(inp => {
     const key = normalizeKategoriKey(inp.getAttribute('data-kat-key') || '');
     const val = parseNominalAman(inp.value, true);
-    if (key && val !== null) {
+    if (key && !isKategoriDihapus(key) && val !== null) {
       map[key] = val;
     }
   });
@@ -1341,7 +1398,8 @@ function updatePratinjauPembagianNominal() {
   const boxEl = document.getElementById('splitPreviewBox');
   if (!katEl || !nomEl || !boxEl) return;
 
-  const katBaku = formatLabelKategoriBaku(katEl.value || "Iuran Bulanan") || "Iuran Bulanan";
+  const allKats = dapatkanDaftarKategoriUnik();
+  const katBaku = formatLabelKategoriBaku(katEl.value || "") || (allKats[0] || "Kas");
   const jenisVal = jenisEl && jenisEl.value === "Keluar" ? "Keluar" : "Masuk";
   const wObj = getWargaObjDiFormTrx();
   const isWarga = adaWargaTerpilihDiFormTrx();
@@ -1411,7 +1469,7 @@ function terapkanPembagianNominalKeUraian() {
     return;
   }
 
-  const katBaku = formatLabelKategoriBaku(katEl.value || "Iuran Bulanan") || "Iuran Bulanan";
+  const katBaku = formatLabelKategoriBaku(katEl.value || "") || bersihkanTeksAman(katEl.value || "Kas", 80);
   const tarifInfo = hitungAutoTarifDinamis(katBaku, jenisEl ? jenisEl.value : "Masuk", noEl ? noEl.value : "", getWargaObjDiFormTrx());
   const jumlahBagian = tarifInfo.nominal > 0 ? Math.floor(totalNom / tarifInfo.nominal) : 0;
   const sisa = tarifInfo.nominal > 0 ? Math.round((totalNom - (jumlahBagian * tarifInfo.nominal)) * 100) / 100 : 0;
@@ -1610,7 +1668,7 @@ function infoSecurePro() {
   const statusOrigin = info.isIframe
     ? "Terdeteksi di dalam iframe (kurang optimal)."
     : (info.isSecureContext ? "Origin aman & terverifikasi." : "Koneksi lokal / non-HTTPS.");
-  tampilNotifikasi(`Status: ${statusOrigin}\nHost: ${info.hostLabel}\nProteksi anti-double submit, sanitasi input & notive pengaman aktif.`, "🛡️ Secure Pro");
+  tampilNotifikasi(`Status: ${statusOrigin}\nHost: ${info.hostLabel}\nProteksi anti-double submit, anti-duplikat kategori, sanitasi input & notive pengaman aktif.`, "🛡️ Secure Pro");
 }
 
 function getAttemptState() {
@@ -2028,6 +2086,22 @@ function getEmptyData() {
   const savedAlamat = bersihkanTeksAman(safeStorageGet(HEADER_ALAMAT_KEY, DEFAULT_HEADER_ALAMAT), 140) || DEFAULT_HEADER_ALAMAT;
   const katTetapMap = Object.assign({}, DEFAULT_KATEGORI_NOMINAL_TETAP, getKategoriTarifMap('tetap'));
   const katTidakTetapMap = Object.assign({}, DEFAULT_KATEGORI_NOMINAL_TIDAK_TETAP, getKategoriTarifMap('tidak_tetap'));
+
+  const deletedSet = getDeletedKategoriSet();
+  Object.keys(katTetapMap).forEach(k => { if (deletedSet.has(k)) delete katTetapMap[k]; });
+  Object.keys(katTidakTetapMap).forEach(k => { if (deletedSet.has(k)) delete katTidakTetapMap[k]; });
+
+  const initialKategori = [];
+  const seenInit = new Set();
+  KATEGORI_URUTAN_BAKU.forEach(k => {
+    const label = formatLabelKategoriBaku(k);
+    const key = normalizeKategoriKey(label);
+    if (key && !deletedSet.has(key) && !seenInit.has(key)) {
+      seenInit.add(key);
+      initialKategori.push(label);
+    }
+  });
+
   return {
     warga: [],
     riwayat: [],
@@ -2040,7 +2114,7 @@ function getEmptyData() {
       kategoriTarif: katTetapMap,
       kategoriTarifTetap: katTetapMap,
       kategoriTarifTidakTetap: katTidakTetapMap,
-      kategori: [...KATEGORI_URUTAN_BAKU]
+      kategori: initialKategori
     }
   };
 }
@@ -2247,6 +2321,7 @@ function bersihkanCacheLokalData() {
   safeStorageRemove(WARGA_MULAI_BULAN_MAP_KEY);
   safeStorageRemove(TARIF_KATEGORI_TETAP_KEY);
   safeStorageRemove(TARIF_KATEGORI_TIDAK_TETAP_KEY);
+  safeStorageRemove(DELETED_KATEGORI_KEY);
   safeStorageRemove(HEADER_ALAMAT_KEY);
   const accKey = getAccountStorageKey(currentUserEmail || safeStorageGet('kas_rt_admin_email'));
   if (accKey) safeStorageRemove(accKey);
@@ -2258,9 +2333,20 @@ function normalisasiDataServer(data) {
   let base = getEmptyData();
   if (!data || typeof data !== 'object' || Array.isArray(data) || data.error) return base;
 
-  const hasCustomCategoryList = Boolean(data.setting && Array.isArray(data.setting.kategori) && data.setting.kategori.length > 0);
+  const deletedSet = getDeletedKategoriSet();
+  const sRaw = (data.setting && typeof data.setting === "object") ? data.setting : {};
+
+  if (Array.isArray(sRaw.deletedKategori)) {
+    sRaw.deletedKategori.forEach(dk => {
+      const k = normalizeKategoriKey(dk);
+      if (k) deletedSet.add(k);
+    });
+    saveDeletedKategoriSet(deletedSet);
+  }
+
+  const hasCustomCategoryList = Boolean(Array.isArray(sRaw.kategori) && sRaw.kategori.length > 0);
   const rawKategoriList = hasCustomCategoryList
-    ? [...data.setting.kategori]
+    ? [...sRaw.kategori]
     : [...KATEGORI_URUTAN_BAKU];
 
   const dedupKategori = [];
@@ -2268,7 +2354,7 @@ function normalisasiDataServer(data) {
   rawKategoriList.forEach(k => {
     const labelBaku = formatLabelKategoriBaku(k);
     const key = normalizeKategoriKey(labelBaku);
-    if (!key) return;
+    if (!key || deletedSet.has(key)) return;
     if (!seenKatKeys.has(key)) {
       seenKatKeys.add(key);
       dedupKategori.push(labelBaku);
@@ -2280,7 +2366,7 @@ function normalisasiDataServer(data) {
         .filter(r => r && typeof r === "object")
         .map(r => {
           const rawKat = bersihkanTeksAman(r.kategori || "", 80);
-          const katBaku = formatLabelKategoriBaku(rawKat) || (rawKat ? rawKat : "Lainnya");
+          const katBaku = formatLabelKategoriBaku(rawKat, true) || (rawKat ? rawKat : "Lainnya");
           const jenisClean = r.jenis === "Keluar" ? "Keluar" : "Masuk";
           const nomClean = parseNominalAman(r.nominalAsli, true) || 0;
           return Object.assign({}, r, {
@@ -2297,7 +2383,6 @@ function normalisasiDataServer(data) {
         })
     : [];
 
-  const sRaw = (data.setting && typeof data.setting === "object") ? data.setting : {};
   const savedCustom = getSavedTarifCustom();
   const hasPendingQueue = getOfflineQueueSafe().some(q => q && q.fn === 'updateSettingIuran');
   const hasPendingAlamat = getOfflineQueueSafe().some(q => q && q.fn === 'updateSettingAlamat');
@@ -2334,13 +2419,14 @@ function normalisasiDataServer(data) {
   Object.keys(srvTetapMap).forEach(k => {
     const kNorm = normalizeKategoriKey(k);
     const vNum = parseNominalAman(srvTetapMap[k], true);
-    if (kNorm && vNum !== null) mergedTetapMap[kNorm] = vNum;
+    if (kNorm && !deletedSet.has(kNorm) && vNum !== null) mergedTetapMap[kNorm] = vNum;
   });
   Object.keys(localTetapMap).forEach(k => {
     const kNorm = normalizeKategoriKey(k);
     const vNum = parseNominalAman(localTetapMap[k], true);
-    if (kNorm && vNum !== null) mergedTetapMap[kNorm] = vNum;
+    if (kNorm && !deletedSet.has(kNorm) && vNum !== null) mergedTetapMap[kNorm] = vNum;
   });
+  deletedSet.forEach(dk => { delete mergedTetapMap[dk]; });
   saveKategoriTarifMap(mergedTetapMap, 'tetap');
 
   const localTidakTetapMap = getKategoriTarifMap('tidak_tetap');
@@ -2351,13 +2437,14 @@ function normalisasiDataServer(data) {
   Object.keys(srvTidakTetapMap).forEach(k => {
     const kNorm = normalizeKategoriKey(k);
     const vNum = parseNominalAman(srvTidakTetapMap[k], true);
-    if (kNorm && vNum !== null) mergedTidakTetapMap[kNorm] = vNum;
+    if (kNorm && !deletedSet.has(kNorm) && vNum !== null) mergedTidakTetapMap[kNorm] = vNum;
   });
   Object.keys(localTidakTetapMap).forEach(k => {
     const kNorm = normalizeKategoriKey(k);
     const vNum = parseNominalAman(localTidakTetapMap[k], true);
-    if (kNorm && vNum !== null) mergedTidakTetapMap[kNorm] = vNum;
+    if (kNorm && !deletedSet.has(kNorm) && vNum !== null) mergedTidakTetapMap[kNorm] = vNum;
   });
+  deletedSet.forEach(dk => { delete mergedTidakTetapMap[dk]; });
   saveKategoriTarifMap(mergedTidakTetapMap, 'tidak_tetap');
 
   const localAlamat = bersihkanTeksAman(safeStorageGet(HEADER_ALAMAT_KEY, ""), 140);
@@ -2379,7 +2466,7 @@ function normalisasiDataServer(data) {
       kategoriTarif: mergedTetapMap,
       kategoriTarifTetap: mergedTetapMap,
       kategoriTarifTidakTetap: mergedTidakTetapMap,
-      kategori: dedupKategori.length > 0 ? dedupKategori : [...KATEGORI_URUTAN_BAKU]
+      kategori: dedupKategori
     }
   };
   return sinkronkanKelompokWargaKeData(normalized);
@@ -2506,6 +2593,7 @@ document.addEventListener('click', function(e) {
 
 function hitungRingkasanKategoriGlobal() {
   const allKats = dapatkanDaftarKategoriUnik();
+  const allowedKeys = new Set(allKats.map(k => normalizeKategoriKey(k)));
   const katMasuk = {};
   const katKeluar = {};
   const katRiwayat = {};
@@ -2523,16 +2611,24 @@ function hitungRingkasanKategoriGlobal() {
     globalData.riwayat.forEach(r => {
       if (!r || typeof r !== "object") return;
       const nom = parseNominalAman(r.nominalAsli, true) || 0;
-      const katLabel = formatLabelKategoriBaku(r.kategori || "") || bersihkanTeksAman(r.kategori || "", 80) || "Lainnya";
+      const rawKat = bersihkanTeksAman(r.kategori || "", 80);
+      const katLabel = formatLabelKategoriBaku(rawKat, true) || (rawKat ? rawKat : "Lainnya");
       const katKey = normalizeKategoriKey(katLabel);
+
+      if (r.jenis === 'Keluar') {
+        outTotal = Math.round((outTotal + nom) * 100) / 100;
+      } else {
+        inTotal = Math.round((inTotal + nom) * 100) / 100;
+      }
+
+      if (!allowedKeys.has(katKey)) return;
+
       if (!katRiwayat[katKey]) katRiwayat[katKey] = [];
       katRiwayat[katKey].push(r);
 
       if (r.jenis === 'Keluar') {
-        outTotal = Math.round((outTotal + nom) * 100) / 100;
         katKeluar[katKey] = Math.round(((katKeluar[katKey] || 0) + nom) * 100) / 100;
       } else {
-        inTotal = Math.round((inTotal + nom) * 100) / 100;
         katMasuk[katKey] = Math.round(((katMasuk[katKey] || 0) + nom) * 100) / 100;
       }
     });
@@ -2540,10 +2636,11 @@ function hitungRingkasanKategoriGlobal() {
 
   let akumulasiSisaKategori = 0;
   const katSisa = {};
-  Object.keys(katRiwayat).forEach(key => {
+  allKats.forEach(k => {
+    const key = normalizeKategoriKey(k);
     const m = katMasuk[key] || 0;
-    const k = katKeluar[key] || 0;
-    const sisa = Math.round((m - k) * 100) / 100;
+    const klr = katKeluar[key] || 0;
+    const sisa = Math.round((m - klr) * 100) / 100;
     katSisa[key] = sisa;
     akumulasiSisaKategori = Math.round((akumulasiSisaKategori + sisa) * 100) / 100;
   });
@@ -2563,7 +2660,7 @@ function hitungRingkasanKategoriGlobal() {
 }
 
 function hitungAutoTarifDinamis(kategoriLabel, jenisTrx, noRumahTerpilih = "", wargaObjOverride = null) {
-  const katBaku = formatLabelKategoriBaku(kategoriLabel || "Iuran Bulanan") || "Iuran Bulanan";
+  const katBaku = formatLabelKategoriBaku(kategoriLabel || "") || bersihkanTeksAman(kategoriLabel || "", 80);
   const noClean = bersihkanTeksAman(noRumahTerpilih, 30);
   const wObj = wargaObjOverride || (noClean && Array.isArray(globalData.warga)
     ? globalData.warga.find(x => x && String(x.no).trim() === noClean)
@@ -3005,40 +3102,33 @@ function loadAppData(targetEmail = null) {
 }
 
 function dapatkanDaftarKategoriUnik() {
-  let rawKats = [];
+  const deletedSet = getDeletedKategoriSet();
+  const mapKategori = new Map();
+
+  const tambahKategoriJikaValid = (rawLabel) => {
+    const cleaned = bersihkanTeksAman(rawLabel, 80);
+    if (!cleaned) return;
+    const key = normalizeKategoriKey(cleaned);
+    if (!key || deletedSet.has(key)) return;
+    const labelBaku = formatLabelKategoriBaku(cleaned) || cleaned;
+    const finalKey = normalizeKategoriKey(labelBaku);
+    if (!finalKey || deletedSet.has(finalKey)) return;
+
+    if (!mapKategori.has(finalKey)) {
+      mapKategori.set(finalKey, labelBaku);
+    }
+  };
+
+  if (globalData && globalData.setting && Array.isArray(globalData.setting.kategori)) {
+    globalData.setting.kategori.forEach(k => tambahKategoriJikaValid(k));
+  }
 
   if (Array.isArray(globalData.riwayat)) {
     globalData.riwayat.forEach(r => {
       if (!r || typeof r !== "object") return;
-      const rawKat = bersihkanTeksAman(r.kategori || "", 80);
-      const labelBaku = formatLabelKategoriBaku(rawKat) || (rawKat ? rawKat : "Lainnya");
-      if (labelBaku) rawKats.push(labelBaku);
+      tambahKategoriJikaValid(r.kategori || "");
     });
   }
-
-  if (globalData.setting && Array.isArray(globalData.setting.kategori) && globalData.setting.kategori.length > 0) {
-    globalData.setting.kategori.forEach(k => {
-      const labelBaku = formatLabelKategoriBaku(k);
-      if (labelBaku) rawKats.push(labelBaku);
-    });
-  } else {
-    KATEGORI_URUTAN_BAKU.forEach(k => {
-      const labelBaku = formatLabelKategoriBaku(k);
-      if (labelBaku) rawKats.push(labelBaku);
-    });
-  }
-
-  const mapKategori = new Map();
-  rawKats.forEach(k => {
-    const labelBaku = formatLabelKategoriBaku(k) || bersihkanTeksAman(k, 80);
-    const key = normalizeKategoriKey(labelBaku);
-    if (!key) return;
-    if (!mapKategori.has(key)) {
-      mapKategori.set(key, labelBaku);
-    } else if (labelBaku === "Iuran Bulanan") {
-      mapKategori.set(key, "Iuran Bulanan");
-    }
-  });
 
   return Array.from(mapKategori.values());
 }
@@ -3061,7 +3151,7 @@ function renderDashboard() {
     globalData.riwayat.slice(-5).reverse().forEach(r => {
       if (!r || typeof r !== "object") return;
       let keyId = r.baris || r.id;
-      let katBaku = formatLabelKategoriBaku(r.kategori) || "Lainnya";
+      let katBaku = formatLabelKategoriBaku(r.kategori, true) || bersihkanTeksAman(r.kategori || "Lainnya", 80);
       let nomSafe = parseNominalAman(r.nominalAsli, true) || 0;
       let btnAdmin = isPublicMode ? "" : `
         <div style="margin-top:4px; text-align:right;">
@@ -3080,11 +3170,14 @@ function renderDashboard() {
   let selKat = document.getElementById('trxKategori');
   const prevKat = selKat.value;
   selKat.innerHTML = "";
-  dapatkanDaftarKategoriUnik().forEach(k => {
+  const katsAktif = dapatkanDaftarKategoriUnik();
+  katsAktif.forEach(k => {
     selKat.innerHTML += `<option value="${escapeHTML(k)}">${escapeHTML(k)}</option>`;
   });
   if (prevKat && Array.from(selKat.options).some(o => normalizeKategoriKey(o.value) === normalizeKategoriKey(prevKat))) {
     selKat.value = formatLabelKategoriBaku(prevKat) || prevKat;
+  } else if (selKat.options.length > 0) {
+    selKat.selectedIndex = 0;
   }
   terapkanAutoTarifDinamis(false);
 }
@@ -3253,10 +3346,16 @@ function bukaFormTrxBaru(defaultNominal = null, defaultKategori = null) {
   document.getElementById('selectedNamaWarga').value = "";
 
   const selKat = document.getElementById('trxKategori');
-  if (selKat && defaultKategori) {
-    const katBaku = formatLabelKategoriBaku(defaultKategori) || defaultKategori;
-    const exists = Array.from(selKat.options).some(opt => normalizeKategoriKey(opt.value) === normalizeKategoriKey(katBaku));
-    if (exists) selKat.value = katBaku;
+  if (selKat) {
+    selKat.innerHTML = "";
+    dapatkanDaftarKategoriUnik().forEach(k => {
+      selKat.innerHTML += `<option value="${escapeHTML(k)}">${escapeHTML(k)}</option>`;
+    });
+    if (defaultKategori) {
+      const katBaku = formatLabelKategoriBaku(defaultKategori) || defaultKategori;
+      const exists = Array.from(selKat.options).some(opt => normalizeKategoriKey(opt.value) === normalizeKategoriKey(katBaku));
+      if (exists) selKat.value = katBaku;
+    }
   }
 
   const nomDefault = parseNominalAman(defaultNominal, false);
@@ -3290,17 +3389,29 @@ function catatTransaksiKeSistem(trxPayload, actionName = 'simpanTransaksi') {
   const nomValid = parseNominalAman(trxPayload.nominalAsli, false);
   if (nomValid === null || nomValid <= 0) return;
 
+  const katBaku = formatLabelKategoriBaku(rawKat, true) || (rawKat ? rawKat : "Lainnya");
+  const katKey = normalizeKategoriKey(katBaku);
+  if (katKey && isKategoriDihapus(katKey)) {
+    batalkanTandaKategoriTerhapus(katKey);
+  }
+
   const normalizedPayload = Object.assign({}, trxPayload, {
     id: bersihkanTeksAman(trxPayload.id || trxPayload.baris || "", 80) || (Date.now() + "_" + Math.random().toString(36).slice(2, 6)),
     baris: bersihkanTeksAman(trxPayload.baris || trxPayload.id || "", 80) || (Date.now() + "_" + Math.random().toString(36).slice(2, 6)),
     tanggal: validasiTanggalAman(trxPayload.tanggal) || new Date().toISOString().split('T')[0],
     jenis: trxPayload.jenis === "Keluar" ? "Keluar" : "Masuk",
-    kategori: formatLabelKategoriBaku(rawKat) || (rawKat ? rawKat : "Lainnya"),
+    kategori: katBaku,
     noRumah: bersihkanTeksAman(trxPayload.noRumah || "", 30),
     warga: bersihkanTeksAman(trxPayload.warga || "", 80),
     uraian: bersihkanTeksAman(trxPayload.uraian || "Transaksi Kas RT", 160),
     nominalAsli: nomValid
   });
+
+  if (!globalData.setting) globalData.setting = getEmptyData().setting;
+  if (!Array.isArray(globalData.setting.kategori)) globalData.setting.kategori = [];
+  if (!globalData.setting.kategori.some(k => normalizeKategoriKey(k) === katKey)) {
+    globalData.setting.kategori.push(katBaku);
+  }
 
   if (!Array.isArray(globalData.riwayat)) globalData.riwayat = [];
   if (actionName === 'simpanTransaksi') {
@@ -3934,7 +4045,7 @@ function tampilProfilWarga(no, returnView = null) {
       let uraianSub = r.uraian ? `<div style="font-size:11px; color:#666; margin-top:2px;">Ket: ${escapeHTML(r.uraian)}</div>` : "";
       histHtml += `<li>
         <div>
-          <b>${escapeHTML(r.tanggal)}</b> - ${escapeHTML(formatLabelKategoriBaku(r.kategori) || r.kategori)}
+          <b>${escapeHTML(r.tanggal)}</b> - ${escapeHTML(formatLabelKategoriBaku(r.kategori, true) || r.kategori)}
           ${uraianSub}
         </div>
         <div style="text-align:right;">
@@ -4004,10 +4115,15 @@ function bukaFormEditTrx(id) {
   
   let selKat = document.getElementById('trxKategori');
   selKat.innerHTML = "";
-  dapatkanDaftarKategoriUnik().forEach(k => {
+  const katsAktif = dapatkanDaftarKategoriUnik();
+  katsAktif.forEach(k => {
     selKat.innerHTML += `<option value="${escapeHTML(k)}">${escapeHTML(k)}</option>`;
   });
-  document.getElementById('trxKategori').value = formatLabelKategoriBaku(r.kategori || "") || r.kategori || "";
+  const katExisting = formatLabelKategoriBaku(r.kategori || "", true) || bersihkanTeksAman(r.kategori || "", 80);
+  if (katExisting && !katsAktif.some(k => normalizeKategoriKey(k) === normalizeKategoriKey(katExisting))) {
+    selKat.innerHTML += `<option value="${escapeHTML(katExisting)}">${escapeHTML(katExisting)}</option>`;
+  }
+  selKat.value = katExisting;
   
   if (r.noRumah && r.warga) {
     pilihWargaSearch(r.noRumah, r.warga);
@@ -4058,9 +4174,15 @@ function terapkanRenameKategoriLokal(oldName, newName) {
     return { ok: false, msg: "Nama baru sama dengan nama kategori saat ini." };
   }
 
+  batalkanTandaKategoriTerhapus(newKey);
+  if (oldKey !== newKey) {
+    tandaiKategoriTerhapus(oldKey);
+  }
+
   const currentList = dapatkanDaftarKategoriUnik();
   const nextList = [];
   const seenKeys = new Set();
+  const deletedSet = getDeletedKategoriSet();
   let replaced = false;
 
   currentList.forEach(item => {
@@ -4076,11 +4198,9 @@ function terapkanRenameKategoriLokal(oldName, newName) {
         seenKeys.add(newKey);
         nextList.push(cleanNew);
       }
-    } else {
-      if (!seenKeys.has(itemKey)) {
-        seenKeys.add(itemKey);
-        nextList.push(item);
-      }
+    } else if (!deletedSet.has(itemKey) && !seenKeys.has(itemKey)) {
+      seenKeys.add(itemKey);
+      nextList.push(item);
     }
   });
 
@@ -4090,6 +4210,7 @@ function terapkanRenameKategoriLokal(oldName, newName) {
 
   if (!globalData.setting) globalData.setting = getEmptyData().setting;
   globalData.setting.kategori = nextList;
+  globalData.setting.deletedKategori = Array.from(deletedSet);
 
   if (Array.isArray(globalData.riwayat)) {
     globalData.riwayat = globalData.riwayat.map(r => {
@@ -4109,8 +4230,9 @@ function terapkanRenameKategoriLokal(oldName, newName) {
         map[newKey] = map[oldKey];
       }
       delete map[oldKey];
-      saveKategoriTarifMap(map, klp);
     }
+    deletedSet.forEach(dk => { delete map[dk]; });
+    saveKategoriTarifMap(map, klp);
   });
 
   globalData.setting.kategoriTarifTetap = getKategoriTarifMap('tetap');
@@ -4121,311 +4243,220 @@ function terapkanRenameKategoriLokal(oldName, newName) {
   return { ok: true, cleanOld, cleanNew };
 }
 
-function bukaModalEditKategori(oldName) {
-  const cleanOld = formatLabelKategoriBaku(oldName) || bersihkanTeksAman(oldName, 80);
-  tampilNotifikasi("Ubah nama kategori '" + cleanOld + "' (tidak boleh kosong):", "Edit Nama Kategori", {
+function terapkanHapusKategoriLokal(targetName) {
+  const cleanTarget = bersihkanTeksAman(targetName, 80);
+  const targetKey = normalizeKategoriKey(cleanTarget);
+  if (!targetKey) return { ok: false, msg: "Kategori tidak valid." };
+
+  tandaiKategoriTerhapus(targetKey);
+  const deletedSet = getDeletedKategoriSet();
+
+  if (!globalData.setting) globalData.setting = getEmptyData().setting;
+  const currentList = Array.isArray(globalData.setting.kategori) ? globalData.setting.kategori : [];
+  const nextList = [];
+  const seenKeys = new Set();
+
+  currentList.forEach(k => {
+    const label = formatLabelKategoriBaku(k) || bersihkanTeksAman(k, 80);
+    const key = normalizeKategoriKey(label);
+    if (key && !deletedSet.has(key) && !seenKeys.has(key)) {
+      seenKeys.add(key);
+      nextList.push(label);
+    }
+  });
+
+  globalData.setting.kategori = nextList;
+  globalData.setting.deletedKategori = Array.from(deletedSet);
+
+  ['tetap', 'tidak_tetap'].forEach(klp => {
+    const map = getKategoriTarifMap(klp);
+    delete map[targetKey];
+    saveKategoriTarifMap(map, klp);
+  });
+
+  globalData.setting.kategoriTarifTetap = getKategoriTarifMap('tetap');
+  globalData.setting.kategoriTarif = globalData.setting.kategoriTarifTetap;
+  globalData.setting.kategoriTarifTidakTetap = getKategoriTarifMap('tidak_tetap');
+
+  simpanSnapshotAkunEmail(currentUserEmail, globalData);
+  return { ok: true, cleanTarget };
+}
+
+function bukaModalHapusKategori(katName) {
+  const cleanKat = formatLabelKategoriBaku(katName) || bersihkanTeksAman(katName, 80);
+  tampilNotifikasi(
+    `Hapus kartu kategori "${cleanKat}" agar tidak tampil duplikat atau muncul kembali?`,
+    "Hapus Kategori",
+    {
+      isPengaman: true,
+      pengamanText: "<b>🛡️ NOTIVE PENGAMAN:</b> Kartu kategori akan disembunyikan & diblokir agar tidak muncul ulang otomatis. Total kas global tetap aman.",
+      showBatal: true,
+      btnText: "Ya, Hapus Kategori",
+      btnColor: "#C62828",
+      onConfirm: function() {
+        const res = terapkanHapusKategoriLokal(cleanKat);
+        tutupNotifikasi();
+        if (!res.ok) return tampilNotifikasi(res.msg);
+        sinkronkanInputSettingIuran();
+        renderLaporan();
+        tampilNotifikasi(`Kategori "${cleanKat}" berhasil dihapus & diblokir anti muncul ulang.`, "✅ Kategori Dihapus");
+      }
+    }
+  );
+}
+
+function bukaModalRenameKategori(katName) {
+  const cleanKat = bersihkanTeksAman(katName, 80);
+  tampilNotifikasi("Ubah nama kategori (duplikat otomatis digabung & nama lama diblokir):", "Rename Kategori", {
     isInput: true,
     label1: "Nama Kategori Baru:",
-    val1: cleanOld,
+    val1: cleanKat,
     showBatal: true,
-    btnText: "Simpan Nama Baru",
-    btnColor: "#FF9800",
-    onConfirm: function(newName) {
-      const trimmedNew = bersihkanTeksAman(newName, 80);
-      if (!trimmedNew) {
-        isModalBusy = false;
-        return tampilNotifikasi("Nama kategori tidak boleh kosong! Masukkan nama kategori yang valid.", "🛡️ Notive Pengaman");
+    btnText: "Simpan Nama",
+    btnColor: "#1565C0",
+    onConfirm: function(val1) {
+      const res = terapkanRenameKategoriLokal(cleanKat, val1);
+      if (!res.ok) {
+        return tampilNotifikasi(res.msg);
       }
-
-      const resLocal = terapkanRenameKategoriLokal(cleanOld, trimmedNew);
-      if (!resLocal.ok) {
-        isModalBusy = false;
-        return tampilNotifikasi(resLocal.msg);
-      }
-
       tutupNotifikasi();
       sinkronkanInputSettingIuran();
       renderLaporan();
 
-      const payloadRename = {
-        oldName: cleanOld,
-        newName: trimmedNew,
-        kategoriList: globalData.setting.kategori
-      };
-
-      if (!navigator.onLine) {
-        enqueueOfflineActionSafe("updateNamaKategori", payloadRename);
-        tampilNotifikasi(`Nama kategori "${cleanOld}" diubah menjadi "${trimmedNew}" (tersimpan offline).`, "✅ Nama Kategori Diubah");
-        return;
+      if (navigator.onLine) {
+        fetch(buildApiUrl("renameKategori", {
+          oldName: res.cleanOld,
+          newName: res.cleanNew,
+          deletedKategori: Array.from(getDeletedKategoriSet())
+        }))
+          .then(r => r.json())
+          .then(d => {
+            if (d && typeof d === 'object' && !d.error && Array.isArray(d.warga)) {
+              globalData = normalisasiDataServer(d);
+              simpanSnapshotAkunEmail(currentUserEmail, globalData);
+              sinkronkanInputSettingIuran();
+              renderLaporan();
+            }
+          })
+          .catch(() => {
+            enqueueOfflineActionSafe("renameKategori", {
+              oldName: res.cleanOld,
+              newName: res.cleanNew,
+              deletedKategori: Array.from(getDeletedKategoriSet())
+            });
+          });
+      } else {
+        enqueueOfflineActionSafe("renameKategori", {
+          oldName: res.cleanOld,
+          newName: res.cleanNew,
+          deletedKategori: Array.from(getDeletedKategoriSet())
+        });
       }
 
-      callServer("updateNamaKategori", payloadRename, d => {
-        if (d && typeof d === 'object' && !d.error && Array.isArray(d.warga)) {
-          const serverNorm = normalisasiDataServer(d);
-          if (!Array.isArray(serverNorm.setting.kategori) || serverNorm.setting.kategori.length === 0) {
-            serverNorm.setting.kategori = globalData.setting.kategori;
-          }
-          globalData = serverNorm;
-          terapkanRenameKategoriLokal(cleanOld, trimmedNew);
-        }
-        simpanSnapshotAkunEmail(currentUserEmail, globalData);
-        sinkronkanInputSettingIuran();
-        renderLaporan();
-        tampilNotifikasi(`Nama kategori "${cleanOld}" berhasil diubah menjadi "${trimmedNew}" tanpa menambah folder baru!`, "✅ Nama Kategori Diubah");
-      }, {
-        onError: () => {
-          enqueueOfflineActionSafe("updateNamaKategori", payloadRename);
-          renderLaporan();
-          tampilNotifikasi(`Nama kategori "${cleanOld}" diubah menjadi "${trimmedNew}" di perangkat. Sinkronisasi server menyusul.`, "✅ Nama Kategori Diubah");
-        }
-      });
+      tampilNotifikasi(`Kategori "${res.cleanOld}" berhasil diubah menjadi "${res.cleanNew}".`, "✅ Kategori Diperbarui");
     }
   });
 }
 
-function downloadBackupGoogleSheet() {
-  if (isPublicMode) {
-    return tampilNotifikasi("Fitur backup database hanya tersedia untuk mode pengurus.", "🛡️ Akses Terbatas");
-  }
-  if (!globalData) return tampilNotifikasi("Data database belum dimuat penuh.");
-  
-  let now = new Date();
-  let tglStr = now.toISOString().split('T')[0];
-  const ringkasan = hitungRingkasanKategoriGlobal();
-
-  let csvContent = "\uFEFF";
-  
-  csvContent += "=== BACKUP DATABASE KAS RT MOBILE ===\n";
-  csvContent += `Waktu Backup,${now.toLocaleString('id-ID')}\n`;
-  csvContent += `Alamat Header,"${getHeaderAlamat().replace(/"/g, '""')}"\n`;
-  csvContent += `Tarif Iuran Warga Tetap,Rp ${getNominalIuranKelompok('tetap')}\n`;
-  csvContent += `Tarif Iuran Warga Belum Tetap,Rp ${getNominalIuranKelompok('tidak_tetap')}\n`;
-  csvContent += `Total Saldo Kas (Global),Rp ${ringkasan.saldoKas}\n`;
-  csvContent += `Akumulasi Sisa Semua Kategori,Rp ${ringkasan.akumulasiSisaKategori}\n`;
-  csvContent += `Total Kas Masuk,Rp ${ringkasan.inTotal}\n`;
-  csvContent += `Total Kas Keluar,Rp ${ringkasan.outTotal}\n\n`;
-
-  csvContent += "=== RINGKASAN REKAP & SISA PER KATEGORI (GLOBAL) ===\n";
-  csvContent += "Kategori,Setelan Warga Tetap (Rp),Setelan Belum Tetap (Rp),Masuk (Rp),Keluar (Rp),Sisa Kategori (Rp)\n";
-  ringkasan.allKats.forEach(k => {
-    const kKey = normalizeKategoriKey(k);
-    const m = ringkasan.katMasuk[kKey] || 0;
-    const kNom = ringkasan.katKeluar[kKey] || 0;
-    const sisa = ringkasan.katSisa[kKey] || 0;
-    const tarifTetap = getTarifKategoriDiatur(k, 'tetap');
-    const tarifTidakTetap = getTarifKategoriDiatur(k, 'tidak_tetap');
-    csvContent += `"${k}",${tarifTetap},${tarifTidakTetap},${m},${kNom},${sisa}\n`;
-  });
-  csvContent += "\n";
-
-  csvContent += "=== DATABASE RIWAYAT TRANSAKSI ===\n";
-  csvContent += "Baris ID,Tanggal,Jenis,Kategori,No Rumah,Nama Warga,Keterangan / Uraian,Nominal (Rp)\n";
-  if (Array.isArray(globalData.riwayat) && globalData.riwayat.length > 0) {
-    globalData.riwayat.forEach(r => {
-      if (!r || typeof r !== "object") return;
-      let ur = bersihkanTeksAman(r.uraian || "", 160).replace(/"/g, '""');
-      let wg = bersihkanTeksAman(r.warga || "", 80).replace(/"/g, '""');
-      let kat = (formatLabelKategoriBaku(r.kategori || "") || bersihkanTeksAman(r.kategori || "", 80) || "Lainnya").replace(/"/g, '""');
-      let nomSafe = parseNominalAman(r.nominalAsli, true) || 0;
-      csvContent += `"${r.baris || r.id || ''}","${r.tanggal || ''}","${r.jenis || ''}","${kat}","${r.noRumah || ''}","${wg}","${ur}",${nomSafe}\n`;
-    });
-  } else {
-    csvContent += "Tidak ada data transaksi\n";
-  }
-  csvContent += "\n";
-
-  csvContent += "=== DATABASE DATA WARGA ===\n";
-  csvContent += "No Rumah,Nama Warga,Kelompok Warga,Mulai Bulan,Tarif Bulanan (Rp),Bulan Terbayar,Bulan Belum Bayar\n";
-  if (Array.isArray(globalData.warga) && globalData.warga.length > 0) {
-    globalData.warga.forEach(w => {
-      if (!w || typeof w !== "object") return;
-      const stBln = dapatkanStatusBulanIuranWarga(w.no);
-      let blnList = stBln.paidLabels.join("; ");
-      let blnBelumList = stBln.unpaidMonths.map(x => x.label).join("; ");
-      let klpLabel = labelKelompokWarga(getKelompokWarga(w));
-      let mulaiLabel = getMulaiBulanWarga(w) || "-";
-      let tarifWarga = getNominalIuranWarga(w);
-      csvContent += `"${w.no}","${bersihkanTeksAman(w.nama || "", 80).replace(/"/g, '""')}","${klpLabel}","${mulaiLabel}",${tarifWarga},"${blnList || 'Belum Ada'}","${blnBelumList || '-'}"\n`;
-    });
-  } else {
-    csvContent += "Tidak ada data warga\n";
-  }
-
-  let blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  let link = document.createElement("a");
-  let url = URL.createObjectURL(blob);
-  link.setAttribute("href", url);
-  link.setAttribute("download", `Backup_Kas_RT_${tglStr}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  
-  tampilNotifikasi("File backup database Kas RT berhasil diunduh! File CSV ini siap langsung dibuka di Google Sheets atau Excel.", "Backup Berhasil");
-}
-
-function filterWargaLaporan() {
-  let q = bersihkanTeksAman(document.getElementById('cariWargaLaporan').value, 80).toLowerCase();
-  let resDiv = document.getElementById('hasilCariWargaLaporan');
-  if(!Array.isArray(globalData.warga) || globalData.warga.length === 0) {
-    resDiv.innerHTML = "<div style='color:#666; font-size:12px;'>Belum ada data warga.</div>";
-    return;
-  }
-
-  let matches = globalData.warga.filter(w =>
-    w && (String(w.nama || "").toLowerCase().includes(q) || String(w.no || "").toLowerCase().includes(q))
-  );
-
-  if(matches.length === 0) {
-    resDiv.innerHTML = "<div style='color:#C62828; font-size:12px;'>Warga tidak ditemukan.</div>";
-    return;
-  }
-
-  const limit = (!q && !wargaPublikExpanded) ? WARGA_PREVIEW_LIMIT : matches.length;
-  const visibleMatches = matches.slice(0, limit);
-  const compactClass = wargaPublikRingkas ? " compact" : "";
-
-  let h = "";
-  visibleMatches.forEach(w => {
-    let stBln = dapatkanStatusBulanIuranWarga(w.no);
-    let jmlLunas = stBln.paidLabels.length;
-    let jmlBelum = stBln.unpaidMonths.length;
-    let badgeStatus = jmlBelum > 0
-      ? `<span style="background:#FFEBEE; color:#C62828; border:1px solid #EF5350; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:bold;">${jmlBelum} Bln Belum</span>`
-      : `<span style="background:#E8F5E9; color:#2E7D32; border:1px solid #A5D6A7; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:bold;">${jmlLunas} Bln Lunas</span>`;
-
-    h += `<div class="warga-publik-row${compactClass}" onclick="tampilProfilWarga('${escapeHTML(w.no)}', 'laporan')">
-      <div>
-        <b style="color:#1565C0; font-size:12px;">${escapeHTML(w.no)}</b> - <span style="font-size:12px; font-weight:600;">${escapeHTML(w.nama)}</span>
-        ${wargaPublikRingkas ? "" : `<div>${badgeKelompokWargaHTML(getKelompokWarga(w))}</div>`}
-      </div>
-      <div style="text-align:right;">
-        ${badgeStatus}<br>
-        <span style="font-size:10px; color:#546E7A;">Detail ›</span>
-      </div>
-    </div>`;
-  });
-
-  if (!q && matches.length > WARGA_PREVIEW_LIMIT) {
-    h += `<button type="button" class="btn-expand-warga" onclick="toggleExpandWarga('publik')">${wargaPublikExpanded ? 'Tampilkan Ringkas (' + WARGA_PREVIEW_LIMIT + ' Warga)' : 'Lihat Semua ' + matches.length + ' Warga'}</button>`;
-  }
-
-  resDiv.innerHTML = h;
-}
-
-function toggleModeRingkasWarga(scope) {
-  if (scope === 'admin') {
-    wargaAdminRingkas = !wargaAdminRingkas;
-    const btn = document.getElementById('btnModeRingkasAdmin');
-    if (btn) btn.classList.toggle('active', wargaAdminRingkas);
-    renderWarga();
-  } else {
-    wargaPublikRingkas = !wargaPublikRingkas;
-    const btn = document.getElementById('btnModeRingkasPublik');
-    if (btn) btn.classList.toggle('active', wargaPublikRingkas);
-    filterWargaLaporan();
-  }
-}
-
-function toggleExpandWarga(scope) {
-  if (scope === 'admin') {
-    wargaAdminExpanded = !wargaAdminExpanded;
-    const btn = document.getElementById('btnExpandWargaAdmin');
-    const box = document.getElementById('tabelWargaContainer');
-    if (btn) btn.classList.toggle('active', wargaAdminExpanded);
-    if (box) box.classList.toggle('expanded', wargaAdminExpanded);
-    renderWarga();
-  } else {
-    wargaPublikExpanded = !wargaPublikExpanded;
-    filterWargaLaporan();
-  }
-}
-
 function pilihTabPublik(tabName) {
-  publikActiveTab = tabName === 'warga' ? 'warga' : 'kategori';
-  const btnKat = document.getElementById('tabPublikKategori');
-  const btnWrg = document.getElementById('tabPublikWarga');
-  const secKat = document.getElementById('publikSectionKategori');
-  const secWrg = document.getElementById('publikSectionWarga');
-
-  if (btnKat) btnKat.classList.toggle('active', publikActiveTab === 'kategori');
-  if (btnWrg) btnWrg.classList.toggle('active', publikActiveTab === 'warga');
-  if (secKat) secKat.style.display = publikActiveTab === 'kategori' ? 'block' : 'none';
-  if (secWrg) secWrg.style.display = publikActiveTab === 'warga' ? 'block' : 'none';
+  publikActiveTab = tabName === "warga" ? "warga" : "kategori";
+  renderLaporan();
 }
 
-function toggleRekapPublikCard() {
+function toggleRekapPublikAccordion() {
   rekapPublikTerbuka = !rekapPublikTerbuka;
-  renderRekapKeseluruhanPublik();
+  renderLaporan();
 }
 
-function setFilterRekapPublik(jenis) {
-  rekapPublikFilterJenis = jenis || 'semua';
-  renderRekapKeseluruhanPublik();
+function setFilterRekapPublik(jenisFilter, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  rekapPublikFilterJenis = jenisFilter || "semua";
+  rekapPublikTerbuka = true;
+  renderLaporan();
 }
 
-function toggleExpandRekapPublik() {
+function toggleExpandRekapPublik(ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
   rekapPublikExpanded = !rekapPublikExpanded;
-  renderRekapKeseluruhanPublik();
+  rekapPublikTerbuka = true;
+  renderLaporan();
 }
 
-function renderRekapKeseluruhanPublik() {
-  const wrap = document.getElementById('rekapKeseluruhanPublikContainer');
-  if (!wrap) return;
+function toggleModeRingkasWarga(scope = 'admin') {
+  if (scope === 'publik') {
+    wargaPublikRingkas = !wargaPublikRingkas;
+    renderLaporan();
+  } else {
+    wargaAdminRingkas = !wargaAdminRingkas;
+    renderWarga();
+  }
+}
 
+function toggleExpandWarga(scope = 'admin') {
+  if (scope === 'publik') {
+    wargaPublikExpanded = !wargaPublikExpanded;
+    renderLaporan();
+  } else {
+    wargaAdminExpanded = !wargaAdminExpanded;
+    renderWarga();
+  }
+}
+
+function renderRekapKeseluruhanPublikCard(ringkasan) {
   const semuaTrx = Array.isArray(globalData.riwayat) ? [...globalData.riwayat].reverse() : [];
-  const filtered = semuaTrx.filter(r => {
+  const filteredTrx = semuaTrx.filter(r => {
     if (!r || typeof r !== "object") return false;
-    if (rekapPublikFilterJenis === 'Masuk') return r.jenis !== 'Keluar';
-    if (rekapPublikFilterJenis === 'Keluar') return r.jenis === 'Keluar';
+    if (rekapPublikFilterJenis === "Masuk") return r.jenis !== "Keluar";
+    if (rekapPublikFilterJenis === "Keluar") return r.jenis === "Keluar";
     return true;
   });
 
-  const shownList = rekapPublikExpanded ? filtered : filtered.slice(0, REKAP_PUBLIK_PREVIEW_LIMIT);
+  const shownTrx = rekapPublikExpanded ? filteredTrx : filteredTrx.slice(0, REKAP_PUBLIK_PREVIEW_LIMIT);
+  const canExpand = filteredTrx.length > REKAP_PUBLIK_PREVIEW_LIMIT;
 
   let rowsHtml = "";
-  if (shownList.length === 0) {
-    rowsHtml = `<div style="padding:10px 0; text-align:center; color:#78909C;">Belum ada transaksi pada filter ini.</div>`;
+  if (shownTrx.length === 0) {
+    rowsHtml = `<div style="padding:12px 4px; text-align:center; color:#78909C;">Belum ada transaksi pada filter ini.</div>`;
   } else {
-    shownList.forEach(r => {
-      const isKeluar = r.jenis === 'Keluar';
+    shownTrx.forEach(r => {
+      const isKeluar = r.jenis === "Keluar";
       const nomSafe = parseNominalAman(r.nominalAsli, true) || 0;
-      const katLabel = formatLabelKategoriBaku(r.kategori) || "Lainnya";
-      const pihakLabel = r.warga ? `${r.warga}${r.noRumah ? ` (${r.noRumah})` : ""}` : (r.noRumah ? `No. ${r.noRumah}` : "Kas Umum");
+      const katSafe = formatLabelKategoriBaku(r.kategori, true) || bersihkanTeksAman(r.kategori || "Lainnya", 80);
+      const tglSafe = bersihkanTeksAman(r.tanggal || "-", 20);
+      const uraianSafe = bersihkanTeksAman(r.uraian || "-", 160);
+      const pihakSafe = bersihkanTeksAman([r.noRumah, r.warga].filter(Boolean).join(" • "), 90);
       rowsHtml += `<div class="rekap-trx-row">
-        <div>
-          <b>${escapeHTML(r.tanggal || "-")}</b> • <span style="color:#1565C0; font-weight:700;">${escapeHTML(katLabel)}</span>
-          <div style="color:#37474F; margin-top:2px;">${escapeHTML(r.uraian || "-")}</div>
-          <div style="color:#78909C; font-size:10px;">${escapeHTML(pihakLabel)}</div>
+        <div style="flex:1; min-width:0;">
+          <div style="font-weight:700; color:#263238;">${escapeHTML(tglSafe)} · <span style="color:#1565C0;">${escapeHTML(katSafe)}</span></div>
+          <div style="color:#455A64; margin-top:2px;">${escapeHTML(uraianSafe)}${pihakSafe ? ` <span style="color:#78909C;">(${escapeHTML(pihakSafe)})</span>` : ""}</div>
         </div>
-        <div style="text-align:right; white-space:nowrap;">
-          <b style="color:${isKeluar ? '#C62828' : '#2E7D32'};">${isKeluar ? '-' : '+'}Rp ${nomSafe.toLocaleString('id-ID')}</b>
+        <div style="text-align:right; font-weight:800; color:${isKeluar ? '#C62828' : '#2E7D32'}; white-space:nowrap;">
+          ${isKeluar ? '-' : '+'}Rp ${nomSafe.toLocaleString('id-ID')}
         </div>
       </div>`;
     });
   }
 
-  const expandBtnHtml = filtered.length > REKAP_PUBLIK_PREVIEW_LIMIT
-    ? `<button type="button" class="btn-rekap-toggle" onclick="toggleExpandRekapPublik()">${rekapPublikExpanded ? 'Tampilkan Ringkas (' + REKAP_PUBLIK_PREVIEW_LIMIT + ' Transaksi)' : 'Lihat Semua (' + filtered.length + ' Transaksi)'}</button>`
-    : "";
+  const bodyHtml = rekapPublikTerbuka ? `
+    <div class="rekap-publik-body">
+      <div class="rekap-filter-row">
+        <button type="button" class="rekap-chip-filter ${rekapPublikFilterJenis === 'semua' ? 'active' : ''}" onclick="setFilterRekapPublik('semua', event)">Semua (${semuaTrx.length})</button>
+        <button type="button" class="rekap-chip-filter ${rekapPublikFilterJenis === 'Masuk' ? 'active' : ''}" onclick="setFilterRekapPublik('Masuk', event)">Masuk</button>
+        <button type="button" class="rekap-chip-filter ${rekapPublikFilterJenis === 'Keluar' ? 'active' : ''}" onclick="setFilterRekapPublik('Keluar', event)">Keluar</button>
+      </div>
+      <div class="rekap-publik-list ${rekapPublikExpanded ? 'expanded' : ''}">${rowsHtml}</div>
+      ${canExpand ? `<button type="button" class="btn-rekap-toggle" onclick="toggleExpandRekapPublik(event)">${rekapPublikExpanded ? 'Tampilkan Ringkas (5 Teratas)' : `Lihat Semua (${filteredTrx.length} Transaksi)`}</button>` : ""}
+    </div>` : "";
 
-  wrap.innerHTML = `<div class="rekap-publik-card">
-    <div class="rekap-publik-header" onclick="toggleRekapPublikCard()">
+  return `<div class="rekap-publik-card">
+    <div class="rekap-publik-header" onclick="toggleRekapPublikAccordion()">
       <div>
         <div class="rekap-publik-title">🧾 Rekap Keseluruhan Transaksi (Ringkas)</div>
         <div class="rekap-publik-meta">Total ${semuaTrx.length} transaksi tercatat</div>
       </div>
-      <span style="font-size:12px; font-weight:800; color:#1B5E20;">${rekapPublikTerbuka ? 'Tutup ▲' : 'Buka ▼'}</span>
+      <span style="font-size:11px; font-weight:800; color:#1565C0;">${rekapPublikTerbuka ? 'Tutup ▲' : 'Buka ▼'}</span>
     </div>
-    ${rekapPublikTerbuka ? `<div class="rekap-publik-body">
-      <div class="rekap-filter-row">
-        <button type="button" class="rekap-chip-filter ${rekapPublikFilterJenis === 'semua' ? 'active' : ''}" onclick="setFilterRekapPublik('semua')">Semua (${semuaTrx.length})</button>
-        <button type="button" class="rekap-chip-filter ${rekapPublikFilterJenis === 'Masuk' ? 'active' : ''}" onclick="setFilterRekapPublik('Masuk')">Masuk</button>
-        <button type="button" class="rekap-chip-filter ${rekapPublikFilterJenis === 'Keluar' ? 'active' : ''}" onclick="setFilterRekapPublik('Keluar')">Keluar</button>
-      </div>
-      <div class="rekap-publik-list ${rekapPublikExpanded ? 'expanded' : ''}">${rowsHtml}</div>
-      ${expandBtnHtml}
-    </div>` : ""}
+    ${bodyHtml}
   </div>`;
 }
 
@@ -4434,458 +4465,431 @@ function renderLaporan() {
   const tarifTetap = getNominalIuranKelompok('tetap');
   const tarifTidakTetap = getNominalIuranKelompok('tidak_tetap');
 
-  let html = `<div class="card saldo-box">
-    <h3 style="color: #555; font-size: 14px;">Total Saldo Kas (Global — Menyatu Semua Kategori)</h3>
-    <div class="saldo-text" id="lapSaldo">Rp ${ringkasan.saldoKas.toLocaleString('id-ID')}</div>
-    <div class="saldo-sub-info">Akumulasi Sisa ${ringkasan.allKats.length} Kategori: Rp ${ringkasan.akumulasiSisaKategori.toLocaleString('id-ID')} • Tarif: Tetap Rp ${tarifTetap.toLocaleString('id-ID')} / Belum Tetap Rp ${tarifTidakTetap.toLocaleString('id-ID')}</div>
-  </div>`;
-  
-  html += `<div class="flex-container card" style="padding: 10px;">
-    <div class="box masuk"><b>Masuk</b><br><span id="lapMasuk">Rp ${ringkasan.inTotal.toLocaleString('id-ID')}</span></div>
-    <div class="box keluar"><b>Keluar</b><br><span id="lapKeluar">Rp ${ringkasan.outTotal.toLocaleString('id-ID')}</span></div>
-  </div>`;
-
-  html += `<div class="transfer-publik-box">
+  let h = `<div class="transfer-publik-box">
     <div class="transfer-publik-top">
-      <div>
-        <div class="transfer-publik-title">💳 Informasi Pembayaran / Transfer Kas RT</div>
-        <div class="transfer-publik-rek">Rec.Bca 2465583655 ( yudi ariyanto )</div>
-      </div>
+      <div class="transfer-publik-title">💳 Transfer Iuran & Kas RT</div>
       <button type="button" id="btnSalinRekPublik" class="btn-salin-rek" onclick="salinRekeningPublik()">Salin Rek</button>
     </div>
-    <div class="transfer-publik-note">
-      Silakan transfer sesuai iuran/kas RT, lalu konfirmasi ke pengurus RT beserta bukti transfer agar tercatat di sistem.
-    </div>
+    <div class="transfer-publik-rek">Rec.Bca 2465583655 ( yudi ariyanto )</div>
+    <div class="transfer-publik-note">Silakan transfer sesuai iuran/kas RT (Tetap: <b>Rp ${tarifTetap.toLocaleString('id-ID')}</b> · Belum Tetap: <b>Rp ${tarifTidakTetap.toLocaleString('id-ID')}</b>), lalu konfirmasi ke pengurus RT beserta bukti transfer agar tercatat di sistem.</div>
   </div>`;
 
-  html += `<div class="flex-container" style="gap:8px; margin-bottom:10px;">
-    <button type="button" class="btn-utama btn-whatsapp" style="margin-bottom:0; padding:10px; font-size:13px;" onclick="kirimLaporanWhatsApp()">📲 Kirim Laporan ke WA</button>
-    <button type="button" class="btn-utama" style="background:#1565C0; margin-bottom:0; padding:10px; font-size:13px;" onclick="salinTeksLaporanWhatsApp()">📋 Salin Teks & Link</button>
+  h += `<div style="display:flex; gap:8px; margin-bottom:10px;">
+    <button type="button" class="btn-utama btn-whatsapp" style="margin-bottom:0; flex:1;" onclick="kirimLaporanWhatsApp()">📲 Kirim Laporan ke WA</button>
+    <button type="button" class="btn-utama" style="margin-bottom:0; flex:1; background:#1565C0;" onclick="salinTeksLaporanWhatsApp()">📋 Salin Teks & Link</button>
   </div>`;
 
-  html += `<div id="rekapKeseluruhanPublikContainer"></div>`;
+  h += renderRekapKeseluruhanPublikCard(ringkasan);
 
-  html += `<div class="publik-view-tabs">
-    <button type="button" id="tabPublikKategori" class="publik-tab-btn ${publikActiveTab === 'kategori' ? 'active' : ''}" onclick="pilihTabPublik('kategori')">📊 Rekap Kategori (${ringkasan.allKats.length})</button>
-    <button type="button" id="tabPublikWarga" class="publik-tab-btn ${publikActiveTab === 'warga' ? 'active' : ''}" onclick="pilihTabPublik('warga')">👥 Cek Status Warga (${Array.isArray(globalData.warga) ? globalData.warga.length : 0})</button>
+  const labelKatCount = ringkasan.allKats.length;
+  const labelWargaCount = Array.isArray(globalData.warga) ? globalData.warga.length : 0;
+
+  h += `<div class="publik-view-tabs">
+    <button type="button" class="publik-tab-btn ${publikActiveTab === 'kategori' ? 'active' : ''}" onclick="pilihTabPublik('kategori')">📊 Rekap Kategori (${labelKatCount})</button>
+    <button type="button" class="publik-tab-btn ${publikActiveTab === 'warga' ? 'active' : ''}" onclick="pilihTabPublik('warga')">👥 Cek Status Warga (${labelWargaCount})</button>
   </div>`;
 
-  const palettes = [
-    { bg: '#E8F5E9', border: '#A5D6A7', text: '#2E7D32' },
-    { bg: '#E3F2FD', border: '#90CAF9', text: '#1565C0' },
-    { bg: '#F3E5F5', border: '#CE93D8', text: '#6A1B9A' },
-    { bg: '#FFF3E0', border: '#FFCC80', text: '#E65100' },
-    { bg: '#E0F7FA', border: '#80DEEA', text: '#00838F' },
-    { bg: '#FCE4EC', border: '#F48FB1', text: '#AD1457' },
-    { bg: '#FFFDE7', border: '#FFF59D', text: '#827717' },
-    { bg: '#EFEBE9', border: '#BCAAA4', text: '#4E342E' }
-  ];
+  if (publikActiveTab === 'kategori') {
+    let pal = [
+      {bg:'#E8F5E9', bd:'#A5D6A7', tx:'#2E7D32'},
+      {bg:'#E3F2FD', bd:'#90CAF9', tx:'#1565C0'},
+      {bg:'#F3E5F5', bd:'#CE93D8', tx:'#6A1B9A'},
+      {bg:'#FFF3E0', bd:'#FFCC80', tx:'#E65100'},
+      {bg:'#E0F7FA', bd:'#80DEEA', tx:'#00838F'},
+      {bg:'#FCE4EC', bd:'#F48FB1', tx:'#AD1457'},
+      {bg:'#FFFDE7', bd:'#FFF59D', tx:'#F57F17'},
+      {bg:'#ECEFF1', bd:'#B0BEC5', tx:'#37474F'}
+    ];
 
-  html += `<div id="publikSectionKategori" style="display:${publikActiveTab === 'kategori' ? 'block' : 'none'};">`;
-  html += `<div class="kat-grid">`;
+    let katHtml = `<div class="kat-grid">`;
+    ringkasan.allKats.forEach((k, idx) => {
+      let c = pal[idx % pal.length];
+      let katKey = normalizeKategoriKey(k);
+      let m = ringkasan.katMasuk[katKey] || 0;
+      let klr = ringkasan.katKeluar[katKey] || 0;
+      let sisa = ringkasan.katSisa[katKey] || 0;
+      let listTrx = ringkasan.katRiwayat[katKey] || [];
+      let detId = "detKat_" + idx;
+      let kSafe = String(k).replace(/'/g, "\\'");
 
-  ringkasan.allKats.forEach((k, idx) => {
-    const p = palettes[idx % palettes.length];
-    const kKey = normalizeKategoriKey(k);
-    const m = ringkasan.katMasuk[kKey] || 0;
-    const klr = ringkasan.katKeluar[kKey] || 0;
-    const sisaKat = ringkasan.katSisa[kKey] || 0;
-    const detailId = 'katDet_' + idx;
+      let detRows = listTrx.length > 0
+        ? listTrx.map(tr => {
+            let nomTrx = parseNominalAman(tr.nominalAsli, true) || 0;
+            return `<div style="border-bottom:1px dashed #eee; padding:4px 0; font-size:11px;"><b>${escapeHTML(tr.tanggal)}</b> (${escapeHTML(tr.jenis)}): ${escapeHTML(tr.uraian)} - <b>Rp ${nomTrx.toLocaleString('id-ID')}</b></div>`;
+          }).join('')
+        : `<div style="color:#888; font-size:11px;">Belum ada transaksi.</div>`;
 
-    let trxs = (ringkasan.katRiwayat[kKey] || []).slice().reverse();
-    let trxRows = "";
-    if(trxs.length > 0) {
-      trxs.forEach(r => {
-        let keyId = r.baris || r.id;
-        let nomSafe = parseNominalAman(r.nominalAsli, true) || 0;
-        let btnAdmin = isPublicMode ? "" : `
-          <div style="margin-top:4px; text-align:right;">
-            <button class="btn-aksi-sm btn-edit-sm" onclick="event.stopPropagation(); bukaFormEditTrx('${escapeHTML(keyId)}')">Edit</button>
-            <button class="btn-aksi-sm btn-del-sm" onclick="event.stopPropagation(); hapusTrx('${escapeHTML(keyId)}')">Hapus</button>
-          </div>`;
-        trxRows += `<div style="border-bottom:1px dashed #ccc; padding:6px 0;">
-          <b>${escapeHTML(r.tanggal)}</b> - ${escapeHTML(r.warga || r.noRumah || 'Kas Umum')}: <b>Rp ${nomSafe.toLocaleString('id-ID')}</b> (${escapeHTML(r.jenis)})<br>
-          <span style="color:#666; font-size:11px;">${escapeHTML(r.uraian)}</span>
-          ${btnAdmin}
+      let adminButtons = isPublicMode ? "" : `
+        <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn-aksi-sm btn-edit-sm" onclick="bukaModalRenameKategori('${kSafe}')">✏️ Rename</button>
+          <button type="button" class="btn-aksi-sm btn-del-sm" onclick="bukaModalHapusKategori('${kSafe}')">🗑️ Hapus</button>
+        </div>`;
+
+      katHtml += `<div class="kat-card" style="background:${c.bg}; border-color:${c.bd}; color:${c.tx};" onclick="toggleKategori('${detId}')">
+        <div style="font-size:12px; font-weight:bold; line-height:1.2;">${escapeHTML(k)}</div>
+        <div class="kat-sisa-pill" style="color:${sisa < 0 ? '#C62828' : c.tx};">Sisa: Rp ${sisa.toLocaleString('id-ID')}</div>
+        <div style="font-size:10px; opacity:0.92; margin-top:3px; line-height:1.25;">M: Rp ${m.toLocaleString('id-ID')} • K: Rp ${klr.toLocaleString('id-ID')}</div>
+      </div>
+      <div id="${detId}" class="kat-detail-box" style="display:none; border-color:${c.bd};">
+        <div style="font-weight:bold; color:${c.tx}; margin-bottom:5px;">Detail ${escapeHTML(k)} — Sisa: Rp ${sisa.toLocaleString('id-ID')} (Masuk: Rp ${m.toLocaleString('id-ID')} | Keluar: Rp ${klr.toLocaleString('id-ID')})</div>
+        ${detRows}
+        ${adminButtons}
+      </div>`;
+    });
+    katHtml += `</div>`;
+    h += katHtml;
+  } else {
+    let listWarga = Array.isArray(globalData.warga) ? globalData.warga.filter(Boolean) : [];
+    const shownWarga = wargaPublikExpanded ? listWarga : listWarga.slice(0, WARGA_PREVIEW_LIMIT);
+    const canExpandPublik = listWarga.length > WARGA_PREVIEW_LIMIT;
+
+    let rowsPublik = "";
+    if (shownWarga.length > 0) {
+      shownWarga.forEach(w => {
+        const wNoEsc = escapeHTML(w.no);
+        const wNmEsc = escapeHTML(w.nama);
+        const wNoSafe = String(w.no).replace(/'/g, "\\'");
+        const klpWarga = getKelompokWarga(w);
+        const statusBulan = dapatkanStatusBulanIuranWarga(w.no);
+        const jmlTunggakan = statusBulan.unpaidMonths.length;
+        const statusPill = jmlTunggakan === 0
+          ? `<span class="badge-bulan-lunas" style="margin:0;">✓ Lunas</span>`
+          : `<span class="badge-bulan-belum" style="margin:0; cursor:pointer; font-size:10px; padding:3px 7px;">✕ ${jmlTunggakan} Bln</span>`;
+
+        rowsPublik += `<div class="warga-publik-row ${wargaPublikRingkas ? 'compact' : ''}" onclick="tampilProfilWarga('${wNoSafe}', 'laporan')">
+          <div style="min-width:0; flex:1;">
+            <div style="font-size:12px; font-weight:bold; color:#1565C0;">${wNmEsc} <span style="color:#666; font-weight:600;">(No. ${wNoEsc})</span></div>
+            ${wargaPublikRingkas ? "" : `<div style="margin-top:2px;">${badgeKelompokWargaHTML(klpWarga)}</div>`}
+          </div>
+          <div style="text-align:right; flex-shrink:0;">
+            ${statusPill}
+            ${wargaPublikRingkas ? "" : `<div style="font-size:10px; color:#546E7A; margin-top:2px;">Detail &gt;</div>`}
+          </div>
         </div>`;
       });
     } else {
-      trxRows = "<div style='color:#888; padding:5px 0;'>Belum ada transaksi untuk kategori ini.</div>";
+      rowsPublik = `<div style="padding:12px 4px; text-align:center; color:#777; font-size:12px;">Belum ada data warga terdaftar.</div>`;
     }
 
-    let editKatBtn = isPublicMode
-      ? ""
-      : `<button class="btn-aksi-sm btn-edit-sm" style="margin-bottom:8px;" onclick="event.stopPropagation(); bukaModalEditKategori('${escapeHTML(k)}')">Edit Nama Kategori</button>`;
-
-    html += `<div class="kat-card" style="background:${p.bg}; border-color:${p.border}; color:${p.text};" onclick="toggleKategori('${detailId}')">
-      <div style="font-size:12px; font-weight:800; line-height:1.2;">${escapeHTML(k)}</div>
-      <div style="font-size:13px; font-weight:800; margin-top:3px;">Sisa: Rp ${sisaKat.toLocaleString('id-ID')}</div>
-      <div class="kat-sisa-pill" style="color:${p.text};">M: Rp ${m.toLocaleString('id-ID')} • K: Rp ${klr.toLocaleString('id-ID')}</div>
-    </div>`;
-
-    html += `<div id="${detailId}" class="kat-detail-box" style="display:none;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px; flex-wrap:wrap;">
-        <b style="color:${p.text}; font-size:13px;">Rincian ${escapeHTML(k)} (Masuk: Rp ${m.toLocaleString('id-ID')} | Keluar: Rp ${klr.toLocaleString('id-ID')} | Sisa: Rp ${sisaKat.toLocaleString('id-ID')})</b>
-        ${editKatBtn}
+    h += `<div class="warga-publik-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
+        <h3 style="color:#1565C0; font-size:14px; margin:0;">👥 Cek Status Iuran Warga (${listWarga.length})</h3>
+        <div style="display:flex; gap:5px;">
+          <button type="button" class="btn-chip-toggle ${wargaPublikRingkas ? 'active' : ''}" onclick="toggleModeRingkasWarga('publik')">${wargaPublikRingkas ? 'Detail' : 'Ringkas'}</button>
+          ${canExpandPublik ? `<button type="button" class="btn-chip-toggle ${wargaPublikExpanded ? 'active' : ''}" onclick="toggleExpandWarga('publik')">${wargaPublikExpanded ? 'Ringkas' : 'Semua'}</button>` : ""}
+        </div>
       </div>
-      <div style="max-height:200px; overflow-y:auto;">${trxRows}</div>
+      <div style="font-size:11px; color:#546E7A; margin-bottom:8px;">Ketuk nama warga untuk melihat rincian bulan terbayar & bulan belum bayar.</div>
+      <div>${rowsPublik}</div>
     </div>`;
-  });
-
-  html += `</div></div>`;
-
-  html += `<div id="publikSectionWarga" style="display:${publikActiveTab === 'warga' ? 'block' : 'none'};">`;
-  html += `<div class="warga-publik-card">
-    <h3 style="color:#1565C0; font-size:14px; margin-bottom:6px;">Cek Status Iuran Warga</h3>
-    <div class="warga-toolbar">
-      <input type="text" id="cariWargaLaporan" placeholder="Ketik nama atau no rumah..." onkeyup="filterWargaLaporan()">
-      <button type="button" id="btnModeRingkasPublik" class="btn-chip-toggle ${wargaPublikRingkas ? 'active' : ''}" onclick="toggleModeRingkasWarga('publik')">Ringkas</button>
-    </div>
-    <div id="hasilCariWargaLaporan"></div>
-  </div>`;
-  html += `</div>`;
-
-  if (!isPublicMode) {
-    html += `<button type="button" class="btn-utama" style="background:#00695C; margin-top:8px;" onclick="downloadBackupGoogleSheet()">💾 Backup Database (CSV / Google Sheets)</button>`;
   }
 
-  document.getElementById('laporanContainer').innerHTML = html;
-  renderRekapKeseluruhanPublik();
-  filterWargaLaporan();
+  h += `<button type="button" class="btn-utama" style="background:#00695C;" onclick="exportDataCSV()">Backup Database (CSV / Google Sheets)</button>`;
+  document.getElementById('laporanContainer').innerHTML = h;
 }
 
-function getWargaByKelompok(kelompok) {
-  const norm = normalizeKelompokWarga(kelompok);
-  if (!Array.isArray(globalData.warga)) return [];
-  return globalData.warga.filter(w => w && getKelompokWarga(w) === norm);
+function renderScanManualList() {
+  let q = bersihkanTeksAman(document.getElementById('inputCariManual').value || "", 100).toLowerCase();
+  let h = "";
+  if(Array.isArray(globalData.warga)) {
+    let matches = globalData.warga.filter(w => w && (String(w.nama || "").toLowerCase().includes(q) || String(w.no || "").toLowerCase().includes(q)));
+    if(matches.length > 0) {
+      matches.forEach(w => {
+        let wNoEsc = escapeHTML(w.no);
+        let wNmEsc = escapeHTML(w.nama);
+        let wNoSafe = String(w.no).replace(/'/g, "\\'");
+        let klpWarga = getKelompokWarga(w);
+        let tarifWarga = getNominalIuranWarga(w);
+        h += `<div style="padding:10px; border-bottom:1px solid #eee; cursor:pointer; display:flex; justify-content:space-between; align-items:center;" onclick="tampilProfilWarga('${wNoSafe}', 'scanManual')">
+          <div>
+            <b>${wNoEsc}</b> - ${wNmEsc}<br>
+            ${badgeKelompokWargaHTML(klpWarga)} <span style="font-size:10px; color:#2E7D32; font-weight:bold;">(Rp ${tarifWarga.toLocaleString('id-ID')}/bln)</span>
+          </div>
+          <span style="background:#FF9800; color:white; padding:4px 8px; border-radius:4px; font-size:11px; font-weight:bold;">Pilih</span>
+        </div>`;
+      });
+    } else h = `<p style="text-align:center; color:#888; padding:15px;">Warga tidak ditemukan.</p>`;
+  }
+  document.getElementById('hasilCariManual').innerHTML = h;
 }
 
-function perbaruiTabKelompokWargaUI() {
-  const tetapCount = getWargaByKelompok('tetap').length;
-  const tidakTetapCount = getWargaByKelompok('tidak_tetap').length;
+function renderRekapLengkap() {
+  let h = "";
+  if(Array.isArray(globalData.riwayat) && globalData.riwayat.length > 0) {
+    globalData.riwayat.slice().reverse().forEach(r => {
+      if (!r || typeof r !== "object") return;
+      let keyId = r.baris || r.id;
+      let nomSafe = parseNominalAman(r.nominalAsli, true) || 0;
+      let katSafe = formatLabelKategoriBaku(r.kategori, true) || bersihkanTeksAman(r.kategori || "Lainnya", 80);
+      let btnAdmin = isPublicMode ? "" : `
+        <div style="margin-top:4px; text-align:right;">
+          <button class="btn-aksi-sm btn-edit-sm" onclick="bukaFormEditTrx('${escapeHTML(keyId)}')">Edit</button>
+          <button class="btn-aksi-sm btn-del-sm" onclick="hapusTrx('${escapeHTML(keyId)}')">Hapus</button>
+        </div>`;
+      h += `<div class="trx-item">
+        <b>${escapeHTML(r.tanggal)}</b> - [${escapeHTML(katSafe)}] ${escapeHTML(r.noRumah)} (${escapeHTML(r.warga)})<br>
+        ${escapeHTML(r.uraian)}: <b>Rp ${nomSafe.toLocaleString('id-ID')}</b>
+        ${btnAdmin}
+      </div>`;
+    });
+  }
+  document.getElementById('listRiwayatLengkap').innerHTML = h || "Belum ada transaksi.";
+}
 
-  const cTetap = document.getElementById('countWargaTetap');
-  const cTidakTetap = document.getElementById('countWargaTidakTetap');
-  if (cTetap) cTetap.textContent = tetapCount;
-  if (cTidakTetap) cTidakTetap.textContent = tidakTetapCount;
+function pilihKelompokWargaView(kelompok) {
+  activeWargaKelompok = normalizeKelompokWarga(kelompok);
+  const tabTetap = document.getElementById('tabWargaTetap');
+  const tabTidakTetap = document.getElementById('tabWargaTidakTetap');
+  const btnTambah = document.getElementById('btnTambahWargaAktif');
+
+  if (tabTetap) tabTetap.classList.toggle('active', activeWargaKelompok === 'tetap');
+  if (tabTidakTetap) tabTidakTetap.classList.toggle('active', activeWargaKelompok === 'tidak_tetap');
+  if (btnTambah) {
+    btnTambah.innerText = activeWargaKelompok === 'tidak_tetap'
+      ? "+ Tambah Warga Belum Tetap"
+      : "+ Tambah Warga Tetap";
+  }
+
+  renderMasterPembagianKategori();
+  renderWarga();
+}
+
+function renderWarga() {
+  const allWarga = Array.isArray(globalData.warga) ? globalData.warga.filter(Boolean) : [];
+  const listTetap = allWarga.filter(w => getKelompokWarga(w) === 'tetap');
+  const listTidakTetap = allWarga.filter(w => getKelompokWarga(w) === 'tidak_tetap');
+
+  const countTetapEl = document.getElementById('countWargaTetap');
+  const countTidakTetapEl = document.getElementById('countWargaTidakTetap');
+  if (countTetapEl) countTetapEl.innerText = String(listTetap.length);
+  if (countTidakTetapEl) countTidakTetapEl.innerText = String(listTidakTetap.length);
 
   const tabTetap = document.getElementById('tabWargaTetap');
   const tabTidakTetap = document.getElementById('tabWargaTidakTetap');
   if (tabTetap) tabTetap.classList.toggle('active', activeWargaKelompok === 'tetap');
   if (tabTidakTetap) tabTidakTetap.classList.toggle('active', activeWargaKelompok === 'tidak_tetap');
 
-  const btnAdd = document.getElementById('btnTambahWargaAktif');
-  if (btnAdd) {
-    btnAdd.textContent = activeWargaKelompok === 'tidak_tetap'
-      ? "+ Tambah Warga Belum Tetap"
-      : "+ Tambah Warga Tetap";
-  }
-
-  renderMasterPembagianKategori();
-}
-
-function pilihKelompokWargaView(kelompok) {
-  activeWargaKelompok = normalizeKelompokWarga(kelompok);
-  perbaruiTabKelompokWargaUI();
-  renderWarga();
-}
-
-function renderWarga() {
-  perbaruiTabKelompokWargaUI();
-  let c = document.getElementById('tabelWargaContainer');
-  let footerInfo = document.getElementById('wargaAdminFooterInfo');
-  let searchInp = document.getElementById('inputCariWargaAdmin');
-  let q = searchInp ? bersihkanTeksAman(searchInp.value, 80).toLowerCase() : "";
-
-  const listKelompok = getWargaByKelompok(activeWargaKelompok);
-  const labelKelompok = labelKelompokWarga(activeWargaKelompok);
-
-  if(listKelompok.length === 0) {
-    c.innerHTML = `<p style='color:#666; font-size:12px; padding:10px;'>Belum ada data ${escapeHTML(labelKelompok)}.</p>`;
-    if (footerInfo) footerInfo.textContent = "";
-    return;
-  }
-
-  const filtered = q
-    ? listKelompok.filter(w =>
+  const aktifList = activeWargaKelompok === 'tidak_tetap' ? listTidakTetap : listTetap;
+  const searchInp = document.getElementById('inputCariWargaAdmin');
+  const q = bersihkanTeksAman(searchInp ? searchInp.value : "", 100).toLowerCase();
+  const filteredList = q
+    ? aktifList.filter(w =>
         String(w.nama || "").toLowerCase().includes(q) ||
         String(w.no || "").toLowerCase().includes(q)
       )
-    : listKelompok;
+    : aktifList;
 
-  if (filtered.length === 0) {
-    c.innerHTML = `<p style='color:#C62828; font-size:12px; padding:10px;'>Tidak ada ${escapeHTML(labelKelompok)} yang cocok dengan pencarian.</p>`;
-    if (footerInfo) footerInfo.textContent = "";
-    return;
+  const shownList = wargaAdminExpanded ? filteredList : filteredList.slice(0, WARGA_PREVIEW_LIMIT);
+  const scrollBox = document.getElementById('tabelWargaContainer');
+  if (scrollBox) scrollBox.classList.toggle('expanded', wargaAdminExpanded);
+
+  const btnRingkas = document.getElementById('btnModeRingkasAdmin');
+  if (btnRingkas) {
+    btnRingkas.classList.toggle('active', wargaAdminRingkas);
+    btnRingkas.textContent = wargaAdminRingkas ? "Detail" : "Ringkas";
   }
 
-  const limit = (!q && !wargaAdminExpanded) ? WARGA_PREVIEW_LIMIT : filtered.length;
-  const visibleWarga = filtered.slice(0, limit);
-  const compactClass = wargaAdminRingkas ? " warga-compact-table" : "";
-
-  let h = `<table class="${compactClass.trim()}"><tr><th>No</th><th>Nama Warga</th>${wargaAdminRingkas ? "" : "<th>Mulai & Tarif</th>"}<th>Aksi</th></tr>`;
-  visibleWarga.forEach(w => {
-    let wNoEsc = escapeHTML(w.no);
-    let wNmEsc = escapeHTML(w.nama);
-    let wNoSafe = String(w.no).replace(/'/g, "\\'");
-    let wNmSafe = String(w.nama).replace(/'/g, "\\'");
-    let mulaiStr = getMulaiBulanWarga(w) || "-";
-    let tarifStr = "Rp " + getNominalIuranWarga(w).toLocaleString('id-ID');
-
-    h += `<tr>
-      <td><b>${wNoEsc}</b></td>
-      <td><span class="warga-nama-klik" onclick="tampilProfilWarga('${wNoSafe}', 'warga')" title="Buka profil & input kas ${wNmEsc}">${wNmEsc}</span></td>
-      ${wargaAdminRingkas ? "" : `<td style="font-size:10.5px; color:#37474F;"><div><b>${escapeHTML(mulaiStr)}</b></div><div>${escapeHTML(tarifStr)}/bln</div></td>`}
-      <td>
-        <button class="btn-aksi-sm btn-edit-sm" onclick="bukaModalEditWarga('${wNoSafe}', '${wNmSafe}')">Edit</button>
-        <button class="btn-aksi-sm btn-qr-sm" onclick="singlePrintNo='${wNoSafe}'; qrReturnView='warga'; gantiView('cetakQR')">QR</button>
-        <button class="btn-aksi-sm btn-del-sm" onclick="hapusWarga('${wNoSafe}')">Hapus</button>
-      </td>
-    </tr>`;
-  });
-  h += "</table>";
-  c.innerHTML = h;
-
-  if (footerInfo) {
-    footerInfo.textContent = `Menampilkan ${visibleWarga.length} dari ${filtered.length} ${labelKelompok}`;
+  const btnExpand = document.getElementById('btnExpandWargaAdmin');
+  if (btnExpand) {
+    btnExpand.classList.toggle('active', wargaAdminExpanded);
+    btnExpand.textContent = wargaAdminExpanded ? "Ringkas" : `Semua (${filteredList.length})`;
   }
+
+  let h = `<table class="warga-compact-table"><tr><th>No</th><th>Nama Warga</th>${wargaAdminRingkas ? "" : "<th>Iuran & Bulan</th>"}<th>Aksi</th></tr>`;
+  if (shownList.length > 0) {
+    shownList.forEach(w => {
+      let wNoEsc = escapeHTML(w.no);
+      let wNmEsc = escapeHTML(w.nama);
+      let wNoSafe = String(w.no).replace(/'/g, "\\'");
+      let wNmSafe = String(w.nama).replace(/'/g, "\\'");
+      let klpWarga = getKelompokWarga(w);
+      let tarifWarga = getNominalIuranWarga(w);
+      let daftarBulan = dapatkanDaftarBulanIuran(w.no);
+      let statusBulan = dapatkanStatusBulanIuranWarga(w.no);
+      let bulanHtml = daftarBulan.length > 0
+        ? daftarBulan.map(b => `<span class="badge-bulan-lunas" style="font-size:10px; padding:2px 5px; margin:1px;">✓ ${escapeHTML(b)}</span>`).join('')
+        : `<span style="color:#C62828; font-size:10px; font-weight:bold;">Belum ada iuran</span>`;
+      let tunggakanHtml = statusBulan.unpaidMonths.length > 0
+        ? `<div style="margin-top:2px;">${statusBulan.unpaidMonths.map(u => `<span class="badge-bulan-belum" style="font-size:10px; padding:2px 5px; margin:1px;" onclick="tampilProfilWarga('${wNoSafe}', 'warga')">✕ ${escapeHTML(u.label)}</span>`).join('')}</div>`
+        : "";
+      let iuranCell = wargaAdminRingkas ? "" : `<td><div style="font-weight:bold; color:#1565C0; font-size:10.5px; margin-bottom:2px;">Rp ${tarifWarga.toLocaleString('id-ID')}/bln</div>${bulanHtml}${tunggakanHtml}</td>`;
+
+      h += `<tr>
+        <td><b>${wNoEsc}</b></td>
+        <td><span class="warga-nama-klik" onclick="tampilProfilWarga('${wNoSafe}', 'warga')" title="Buka kartu warga & input transaksi">${wNmEsc}</span></td>
+        ${iuranCell}
+        <td style="white-space:nowrap;">
+          <button class="btn-aksi-sm btn-edit-sm" onclick="bukaModalEditWarga('${wNoSafe}', '${wNmSafe}', '${klpWarga}')">Edit</button>
+          <button class="btn-aksi-sm btn-qr-sm" onclick="cetakQRDariTabelWarga('${wNoSafe}')">QR</button>
+          <button class="btn-aksi-sm btn-del-sm" onclick="hapusWarga('${wNoSafe}', '${wNmSafe}')">Hapus</button>
+        </td>
+      </tr>`;
+    });
+  } else {
+    const colSpan = wargaAdminRingkas ? 3 : 4;
+    h += `<tr><td colspan="${colSpan}" style="text-align:center; color:#777; padding:12px;">Belum ada data pada ${labelKelompokWarga(activeWargaKelompok)}.</td></tr>`;
+  }
+  h += `</table>`;
+  document.getElementById('tabelWargaContainer').innerHTML = h;
+
+  const footInfo = document.getElementById('wargaAdminFooterInfo');
+  if (footInfo) {
+    footInfo.textContent = `Menampilkan ${shownList.length} dari ${filteredList.length} warga (${labelKelompokWarga(activeWargaKelompok)})`;
+  }
+  renderMasterPembagianKategori();
+}
+
+function cetakQRDariTabelWarga(no) {
+  singlePrintNo = bersihkanTeksAman(no, 30);
+  qrReturnView = 'warga';
+  gantiView('cetakQR');
 }
 
 function bukaModalTambahWarga() {
-  const defaultKlp = activeWargaKelompok;
-  const defaultMulai = getBulanSekarangKey();
-  tampilNotifikasi("Masukkan data warga baru:", "Tambah " + labelKelompokWarga(defaultKlp), {
-    isInput: true, label1: "Nomor Rumah:", val1: "", label2: "Nama Lengkap Warga:", val2: "",
-    select3: { label: "Kelompok Warga:", val: defaultKlp },
-    month4: { label: "Mulai Bulan Tagihan Iuran:", val: defaultMulai },
+  const klpDefault = activeWargaKelompok === 'tidak_tetap' ? 'tidak_tetap' : 'tetap';
+  const bulanIni = getBulanSekarangKey();
+  tampilNotifikasi("Tambah warga baru ke sistem:", "Tambah Data Warga", {
+    isInput: true,
+    label1: "Nomor Rumah (Contoh: 01):",
+    label2: "Nama Lengkap Warga:",
+    select3: { label: "Kelompok Warga:", val: klpDefault },
+    month4: { label: "Mulai Tagihan Iuran (Bulan/Tahun):", val: bulanIni },
     showBatal: true, btnText: "Simpan Warga",
-    onConfirm: function(no, nama, klp, mulaiBln) {
-      const noClean = bersihkanTeksAman(no, 30);
-      const namaClean = bersihkanTeksAman(nama, 80);
-      if(!noClean || !namaClean) return tampilNotifikasi("Nomor rumah dan nama wajib diisi!");
-      const selectedKlp = normalizeKelompokWarga(klp || defaultKlp);
-      const selectedMulai = normalisasiMulaiBulan(mulaiBln, defaultMulai);
-      saveKelompokWarga(noClean, selectedKlp);
-      saveMulaiBulanWarga(noClean, selectedMulai);
-      activeWargaKelompok = selectedKlp;
-      tutupNotifikasi();
+    onConfirm: function(val1, val2, val3, val4) {
+      let noClean = bersihkanTeksAman(val1, 30);
+      let nmClean = bersihkanTeksAman(val2, 80);
+      let klpClean = normalizeKelompokWarga(val3 || klpDefault);
+      let mulaiClean = normalisasiMulaiBulan(val4, bulanIni);
 
-      const wargaBaru = { no: noClean, nama: namaClean, kelompok: selectedKlp, mulaiBulan: selectedMulai };
+      if(!noClean || !nmClean) return tampilNotifikasi("Nomor Rumah dan Nama Warga wajib diisi!");
+      if(Array.isArray(globalData.warga) && globalData.warga.some(w => w && String(w.no).trim() === noClean)) {
+        return tampilNotifikasi("Nomor Rumah '" + noClean + "' sudah terdaftar!");
+      }
+
+      tutupNotifikasi();
+      saveKelompokWarga(noClean, klpClean);
+      saveMulaiBulanWarga(noClean, mulaiClean);
+      const newWargaObj = { no: noClean, nama: nmClean, kelompok: klpClean, mulaiBulan: mulaiClean };
+
       if (!Array.isArray(globalData.warga)) globalData.warga = [];
-      const existsIdx = globalData.warga.findIndex(item => item && String(item.no).trim() === noClean);
-      if (existsIdx === -1) globalData.warga.push(wargaBaru);
-      else globalData.warga[existsIdx] = Object.assign({}, globalData.warga[existsIdx], wargaBaru);
+      globalData.warga.push(newWargaObj);
       simpanSnapshotAkunEmail(currentUserEmail, globalData);
       renderWarga();
 
-      if (!navigator.onLine) {
-        enqueueOfflineActionSafe("tambahWarga", wargaBaru);
-        return tampilNotifikasi(`${labelKelompokWarga(selectedKlp)} ditambahkan (offline, akan disinkronkan saat online).`);
+      if (navigator.onLine) {
+        fetch(buildApiUrl("tambahWarga", newWargaObj))
+          .then(res => res.json())
+          .then(d => {
+            if(d && !d.error) {
+              globalData = normalisasiDataServer(d);
+              simpanSnapshotAkunEmail(currentUserEmail, globalData);
+              renderWarga();
+            }
+          })
+          .catch(()=>{});
       }
-
-      fetch(buildApiUrl("tambahWarga", wargaBaru))
-        .then(res => res.json())
-        .then(d => {
-          if(d && !d.error && Array.isArray(d.warga)) {
-            globalData = normalisasiDataServer(d);
-            simpanSnapshotAkunEmail(currentUserEmail, globalData);
-            renderWarga();
-          }
-          tampilNotifikasi(`${labelKelompokWarga(selectedKlp)} berhasil ditambahkan!`);
-        })
-        .catch(() => {
-          enqueueOfflineActionSafe("tambahWarga", wargaBaru);
-          tampilNotifikasi(`${labelKelompokWarga(selectedKlp)} tersimpan di perangkat (sinkronisasi server menyusul).`);
-        });
+      tampilNotifikasi(`Warga ${nmClean} (${labelKelompokWarga(klpClean)}) berhasil ditambahkan!`);
     }
   });
 }
 
-function bukaModalEditWarga(noLama, namaLama) {
-  const noClean = bersihkanTeksAman(noLama, 30);
-  const wObj = Array.isArray(globalData.warga) ? globalData.warga.find(item => item && String(item.no).trim() === noClean) : null;
-  const currentKlp = getKelompokWarga(wObj || { no: noClean });
-  const currentMulai = getMulaiBulanWarga(wObj || { no: noClean }) || getBulanSekarangKey();
-  tampilNotifikasi("Ubah data warga:", "Edit Data Warga", {
-    isInput: true, label1: "Nomor Rumah Baru:", val1: noClean, label2: "Nama Lengkap Baru:", val2: namaLama,
-    select3: { label: "Kelompok Warga:", val: currentKlp },
-    month4: { label: "Mulai Bulan Tagihan Iuran:", val: currentMulai },
-    showBatal: true, btnText: "Update Warga", btnColor: "#FF9800",
-    onConfirm: function(noBaru, namaBaru, klp, mulaiBln) {
-      const newNoClean = bersihkanTeksAman(noBaru, 30);
-      const newNamaClean = bersihkanTeksAman(namaBaru, 80);
-      if(!newNoClean || !newNamaClean) return tampilNotifikasi("Nomor rumah dan nama wajib diisi!");
-      const selectedKlp = normalizeKelompokWarga(klp || currentKlp);
-      const selectedMulai = normalisasiMulaiBulan(mulaiBln, currentMulai);
-      saveKelompokWarga(newNoClean, selectedKlp);
-      if (newNoClean !== noClean) saveKelompokWarga(noClean, selectedKlp);
-      saveMulaiBulanWarga(newNoClean, selectedMulai);
-      if (newNoClean !== noClean) saveMulaiBulanWarga(noClean, selectedMulai);
-      activeWargaKelompok = selectedKlp;
+function bukaModalEditWarga(noLama, namaLama, kelompokLama = null) {
+  const wObj = Array.isArray(globalData.warga)
+    ? globalData.warga.find(item => item && String(item.no).trim() === String(noLama).trim())
+    : null;
+  const klpInit = normalizeKelompokWarga(kelompokLama || (wObj ? getKelompokWarga(wObj) : 'tetap'));
+  const mulaiInit = normalisasiMulaiBulan(wObj ? getMulaiBulanWarga(wObj) : null, getBulanSekarangKey());
+
+  tampilNotifikasi("Edit informasi warga:", "Edit Data Warga", {
+    isInput: true, label1: "Nomor Rumah Baru:", val1: noLama,
+    label2: "Nama Lengkap Baru:", val2: namaLama,
+    select3: { label: "Kelompok Warga:", val: klpInit },
+    month4: { label: "Mulai Tagihan Iuran (Bulan/Tahun):", val: mulaiInit },
+    showBatal: true, btnText: "Simpan Perubahan", btnColor: "#FF9800",
+    onConfirm: function(val1, val2, val3, val4) {
+      let noBaru = bersihkanTeksAman(val1, 30);
+      let nmBaru = bersihkanTeksAman(val2, 80);
+      let klpBaru = normalizeKelompokWarga(val3 || klpInit);
+      let mulaiBaru = normalisasiMulaiBulan(val4, mulaiInit);
+
+      if(!noBaru || !nmBaru) return tampilNotifikasi("Nomor Rumah dan Nama wajib diisi!");
       tutupNotifikasi();
 
-      const payloadEdit = { noLama: noClean, noBaru: newNoClean, namaBaru: newNamaClean, kelompok: selectedKlp, mulaiBulan: selectedMulai };
+      saveKelompokWarga(noBaru, klpBaru);
+      saveMulaiBulanWarga(noBaru, mulaiBaru);
+      if (String(noLama) !== String(noBaru)) {
+        const map = getKelompokMap();
+        delete map[String(noLama)];
+        safeStorageSet(WARGA_KELOMPOK_MAP_KEY, JSON.stringify(map));
+
+        const mMap = getMulaiBulanMap();
+        delete mMap[String(noLama)];
+        safeStorageSet(WARGA_MULAI_BULAN_MAP_KEY, JSON.stringify(mMap));
+      }
+
       if (Array.isArray(globalData.warga)) {
-        globalData.warga = globalData.warga.map(item => {
-          if (item && String(item.no).trim() === noClean) {
-            return Object.assign({}, item, { no: newNoClean, nama: newNamaClean, kelompok: selectedKlp, mulaiBulan: selectedMulai });
+        globalData.warga = globalData.warga.map(w => {
+          if (w && String(w.no).trim() === String(noLama).trim()) {
+            return Object.assign({}, w, { no: noBaru, nama: nmBaru, kelompok: klpBaru, mulaiBulan: mulaiBaru });
           }
-          return item;
+          return w;
         });
         simpanSnapshotAkunEmail(currentUserEmail, globalData);
         renderWarga();
       }
-
-      if (!navigator.onLine) {
-        enqueueOfflineActionSafe("editWarga", payloadEdit);
-        return tampilNotifikasi("Data warga diperbarui (offline, akan disinkronkan saat online).");
+      if (navigator.onLine) {
+        fetch(buildApiUrl("editWarga", {noLama: noLama, noBaru: noBaru, namaBaru: nmBaru, kelompok: klpBaru, mulaiBulan: mulaiBaru}))
+          .then(res => res.json())
+          .then(d => {
+            if(d && !d.error) {
+              globalData = normalisasiDataServer(d);
+              simpanSnapshotAkunEmail(currentUserEmail, globalData);
+              renderWarga();
+            }
+          })
+          .catch(()=>{});
       }
-
-      fetch(buildApiUrl("editWarga", payloadEdit))
-        .then(res => res.json())
-        .then(d => {
-          if(d && !d.error && Array.isArray(d.warga)) {
-            globalData = normalisasiDataServer(d);
-            simpanSnapshotAkunEmail(currentUserEmail, globalData);
-            renderWarga();
-          }
-          tampilNotifikasi("Data warga berhasil diupdate!");
-        })
-        .catch(() => {
-          enqueueOfflineActionSafe("editWarga", payloadEdit);
-          tampilNotifikasi("Data warga tersimpan di perangkat (sinkronisasi server menyusul).");
-        });
+      tampilNotifikasi("Perubahan data warga (" + labelKelompokWarga(klpBaru) + ") disimpan!");
     }
   });
 }
 
-function hapusWarga(no) {
-  const noClean = bersihkanTeksAman(no, 30);
-  tampilNotifikasi("Hapus warga dengan No Rumah '" + noClean + "'?", "Hapus Warga", {
+function hapusWarga(no, nama) {
+  tampilNotifikasi("Hapus warga '" + nama + "' (No: " + no + ")?", "Hapus Data Warga", {
     isPengaman: true,
-    pengamanText: "<b>🛡️ NOTIVE PENGAMAN:</b> Pastikan data warga yang dihapus sudah sesuai.",
+    pengamanText: "<b>🛡️ NOTIVE PENGAMAN:</b> Data warga yang dihapus tidak akan muncul lagi di daftar QR & rekap warga.",
     showBatal: true, btnText: "Ya, Hapus", btnColor: "#C62828",
     onConfirm: function() {
       tutupNotifikasi();
       if (Array.isArray(globalData.warga)) {
-        globalData.warga = globalData.warga.filter(item => item && String(item.no).trim() !== noClean);
+        globalData.warga = globalData.warga.filter(w => w && String(w.no).trim() !== String(no).trim());
+        const map = getKelompokMap();
+        delete map[String(no)];
+        safeStorageSet(WARGA_KELOMPOK_MAP_KEY, JSON.stringify(map));
+        const mMap = getMulaiBulanMap();
+        delete mMap[String(no)];
+        safeStorageSet(WARGA_MULAI_BULAN_MAP_KEY, JSON.stringify(mMap));
         simpanSnapshotAkunEmail(currentUserEmail, globalData);
         renderWarga();
       }
-      if (!navigator.onLine) {
-        enqueueOfflineActionSafe("hapusWarga", {no: noClean});
-        return tampilNotifikasi("Warga dihapus (offline, akan disinkronkan saat online).");
+      if (navigator.onLine) {
+        fetch(buildApiUrl("hapusWarga", {no: no}))
+          .then(res => res.json())
+          .then(d => {
+            if(d && !d.error) {
+              globalData = normalisasiDataServer(d);
+              simpanSnapshotAkunEmail(currentUserEmail, globalData);
+              renderWarga();
+            }
+          })
+          .catch(()=>{});
       }
-      fetch(buildApiUrl("hapusWarga", {no: noClean}))
-        .then(res => res.json())
-        .then(d => {
-          if(d && !d.error && Array.isArray(d.warga)) {
-            globalData = normalisasiDataServer(d);
-            simpanSnapshotAkunEmail(currentUserEmail, globalData);
-            renderWarga();
-          }
-          tampilNotifikasi("Warga dihapus!");
-        })
-        .catch(() => {
-          enqueueOfflineActionSafe("hapusWarga", {no: noClean});
-          tampilNotifikasi("Warga dihapus di perangkat (sinkronisasi server menyusul).");
-        });
     }
   });
 }
 
-function renderScanManualList() { filterCariManual(); }
-function filterCariManual() {
-  let q = bersihkanTeksAman(document.getElementById('inputCariManual').value, 80).toLowerCase();
-  let div = document.getElementById('hasilCariManual');
-  if(!Array.isArray(globalData.warga) || globalData.warga.length === 0) { div.innerHTML = "<p style='color:#888;'>Belum ada data warga.</p>"; return; }
-  let h = "";
-  globalData.warga.filter(w => w && (String(w.nama || "").toLowerCase().includes(q) || String(w.no || "").toLowerCase().includes(q))).forEach(w => {
-    let wNoEsc = escapeHTML(w.no);
-    let wNmEsc = escapeHTML(w.nama);
-    let wNoSafe = String(w.no).replace(/'/g, "\\'");
-    h += `<div onclick="tampilProfilWarga('${wNoSafe}', 'scanManual')" style="padding:10px; border-bottom:1px solid #eee; cursor:pointer;"><b>${wNoEsc}</b> - ${wNmEsc} ${badgeKelompokWargaHTML(getKelompokWarga(w))}</div>`;
-  });
-  div.innerHTML = h || "<p style='color:red;'>Tidak ditemukan.</p>";
-}
-
-function renderRekapLengkap() {
-  let div = document.getElementById('listRiwayatLengkap');
-  if(!Array.isArray(globalData.riwayat) || globalData.riwayat.length === 0) { div.innerHTML = "<p>Belum ada riwayat.</p>"; return; }
-  let h = "";
-  globalData.riwayat.slice().reverse().forEach(r => {
-    if (!r || typeof r !== "object") return;
-    let keyId = r.baris || r.id;
-    let nomSafe = parseNominalAman(r.nominalAsli, true) || 0;
-    let btnAdmin = isPublicMode ? "" : `
-      <div style="margin-top:4px; text-align:right;">
-        <button class="btn-aksi-sm btn-edit-sm" onclick="bukaFormEditTrx('${escapeHTML(keyId)}')">Edit</button>
-        <button class="btn-aksi-sm btn-del-sm" onclick="hapusTrx('${escapeHTML(keyId)}')">Hapus</button>
-      </div>`;
-    h += `<div class="trx-item">
-      <b>${escapeHTML(r.tanggal)}</b> [${escapeHTML(formatLabelKategoriBaku(r.kategori) || r.kategori)}] ${escapeHTML(r.noRumah)} (${escapeHTML(r.warga)})<br>
-      ${escapeHTML(r.uraian)}: <b>Rp ${nomSafe.toLocaleString('id-ID')}</b>
-      ${btnAdmin}
-    </div>`;
-  });
-  div.innerHTML = h;
-}
-
-function getDaftarWargaTerurut() {
-  if (!Array.isArray(globalData.warga)) return [];
-  return globalData.warga
-    .filter(w => w && w.no !== undefined && w.no !== null && String(w.no).trim() !== "")
-    .map((w, idx) => ({
-      index: idx + 1,
-      no: bersihkanTeksAman(w.no, 30),
-      nama: bersihkanTeksAman(w.nama, 80)
-    }));
-}
-
-function initCetakQRView(presetSingleNo = null) {
-  const listWarga = getDaftarWargaTerurut();
-  const selPersonil = document.getElementById('qrSelectPersonil');
-  const chipsContainer = document.getElementById('qrPresetChips');
-  const layoutSelect = document.getElementById('qrLayoutSelect');
-
-  if (selPersonil) {
-    selPersonil.innerHTML = `<option value="">-- Pilih Warga --</option>`;
-    listWarga.forEach(w => {
-      selPersonil.innerHTML += `<option value="${escapeHTML(w.no)}">#${w.index} • No. ${escapeHTML(w.no)} - ${escapeHTML(w.nama)}</option>`;
-    });
-  }
-
-  if (chipsContainer) {
-    if (listWarga.length > 0) {
-      const total = listWarga.length;
-      const mid = Math.ceil(total / 2);
-      chipsContainer.innerHTML = `
-        <button type="button" class="qr-chip-btn" onclick="terapkanPresetRentang(1, ${Math.min(5, total)})">1–${Math.min(5, total)}</button>
-        <button type="button" class="qr-chip-btn" onclick="terapkanPresetRentang(1, ${Math.min(10, total)})">1–${Math.min(10, total)}</button>
-        ${total > 5 ? `<button type="button" class="qr-chip-btn" onclick="terapkanPresetRentang(1, ${mid})">Paruh Awal (1–${mid})</button>` : ""}
-        ${total > 5 ? `<button type="button" class="qr-chip-btn" onclick="terapkanPresetRentang(${Math.min(mid + 1, total)}, ${total})">Paruh Akhir (${Math.min(mid + 1, total)}–${total})</button>` : ""}
-      `;
-    } else {
-      chipsContainer.innerHTML = "";
-    }
-  }
-
-  if (presetSingleNo) {
-    setQrFilterMode('personil', false);
-    if (selPersonil) selPersonil.value = String(presetSingleNo).trim();
-    if (layoutSelect && layoutSelect.value === 'auto') {
-      layoutSelect.value = 'thermal';
-    }
-  } else {
-    setQrFilterMode(qrFilterMode || 'semua', false);
-  }
-
-  terapkanLayoutCetakQR(false);
-  renderCetakQR();
-}
-
-function setQrFilterMode(mode, shouldRender = true) {
-  qrFilterMode = mode || 'semua';
+function setQrFilterMode(mode) {
+  qrFilterMode = mode || "semua";
   const tabSemua = document.getElementById('qrTabSemua');
   const tabPersonil = document.getElementById('qrTabPersonil');
   const tabRentang = document.getElementById('qrTabRentang');
@@ -4899,174 +4903,214 @@ function setQrFilterMode(mode, shouldRender = true) {
   if (panelPersonil) panelPersonil.style.display = qrFilterMode === 'personil' ? 'block' : 'none';
   if (panelRentang) panelRentang.style.display = qrFilterMode === 'rentang' ? 'block' : 'none';
 
-  if (shouldRender) renderCetakQR();
-}
-
-function terapkanPresetRentang(startIdx, endIdx) {
-  const dariInp = document.getElementById('qrRangeDari');
-  const sampaiInp = document.getElementById('qrRangeSampai');
-  if (dariInp) dariInp.value = String(startIdx);
-  if (sampaiInp) sampaiInp.value = String(endIdx);
   renderCetakQR();
 }
 
-function getLayoutLabel(layoutKey) {
-  if (layoutKey === 'thermal') return 'Thermal 58mm';
-  if (layoutKey === 'a4') return 'A4 / PDF Grid';
-  if (layoutKey === 'hemat') return 'Kompak / Hemat';
-  return 'Otomatis';
-}
-
-function terapkanLayoutCetakQR(shouldUpdateBadge = true) {
-  const layoutSelect = document.getElementById('qrLayoutSelect');
+function terapkanLayoutCetakQR() {
+  const sel = document.getElementById('qrLayoutSelect');
   const container = document.getElementById('cetakQRContainer');
   const badge = document.getElementById('qrLayoutBadge');
-  const mode = layoutSelect ? layoutSelect.value : 'auto';
+  const layout = sel ? sel.value : 'auto';
 
   if (container) {
-    container.classList.remove('layout-auto', 'layout-thermal', 'layout-a4', 'layout-hemat');
-    container.classList.add('layout-' + mode);
+    container.classList.remove('layout-auto', 'layout-a4', 'layout-hemat', 'layout-thermal');
+    container.classList.add('layout-' + layout);
   }
-  if (shouldUpdateBadge && badge) {
-    badge.textContent = "Mode: " + getLayoutLabel(mode);
+
+  document.body.classList.remove('print-layout-thermal', 'print-layout-a4', 'print-layout-hemat');
+  if (layout === 'thermal') {
+    document.body.classList.add('print-layout-thermal');
+  } else if (layout === 'a4') {
+    document.body.classList.add('print-layout-a4');
+  } else if (layout === 'hemat') {
+    document.body.classList.add('print-layout-hemat');
   }
+
+  const labelMap = {
+    auto: "Mode: Otomatis",
+    a4: "Mode: A4 / PDF Grid",
+    hemat: "Mode: Super Hemat",
+    thermal: "Mode: Thermal 58mm"
+  };
+  if (badge) badge.textContent = labelMap[layout] || "Mode: Otomatis";
 }
 
 function eksekusiPrintQR() {
-  const layoutSelect = document.getElementById('qrLayoutSelect');
-  const mode = layoutSelect ? layoutSelect.value : 'auto';
-  document.body.classList.remove('print-layout-thermal', 'print-layout-a4', 'print-layout-hemat');
-  if (mode === 'thermal') document.body.classList.add('print-layout-thermal');
-  else if (mode === 'a4') document.body.classList.add('print-layout-a4');
-  else if (mode === 'hemat') document.body.classList.add('print-layout-hemat');
-
-  renderCetakQR();
+  terapkanLayoutCetakQR();
   window.print();
 }
 
-window.addEventListener('afterprint', () => {
-  document.body.classList.remove('print-layout-thermal', 'print-layout-a4', 'print-layout-hemat');
-});
-
-function cocokkanBatasRentang(item, rawBound, isEnd) {
-  const token = bersihkanTeksAman(rawBound, 30).toLowerCase();
-  if (!token) return null;
-
-  const numToken = parseInt(token.replace(/[^0-9]/g, ''), 10);
-  const itemNoNum = parseInt(String(item.no).replace(/[^0-9]/g, ''), 10);
-
-  if (!isNaN(numToken) && String(numToken) === token) {
-    return { type: 'index', value: numToken };
-  }
-  if (!isNaN(itemNoNum) && !isNaN(numToken)) {
-    return { type: 'noNum', value: numToken };
-  }
-  return { type: 'exact', value: token, isEnd: isEnd };
+function isiDropdownPersonilQR(listWarga, selectedNo = null) {
+  const sel = document.getElementById('qrSelectPersonil');
+  if (!sel) return;
+  let opts = `<option value="">-- Pilih Warga --</option>`;
+  listWarga.forEach((w, idx) => {
+    const noStr = String(w.no || "").trim();
+    const selAttr = selectedNo && noStr === String(selectedNo).trim() ? "selected" : "";
+    opts += `<option value="${escapeHTML(noStr)}" ${selAttr}>#${idx + 1} • ${escapeHTML(noStr)} - ${escapeHTML(w.nama)}</option>`;
+  });
+  sel.innerHTML = opts;
 }
 
-function saringWargaCetakQR() {
-  const allWarga = getDaftarWargaTerurut();
-  if (allWarga.length === 0) return [];
-
-  if (qrFilterMode === 'personil') {
-    const sel = document.getElementById('qrSelectPersonil');
-    const chosenNo = sel ? bersihkanTeksAman(sel.value, 30) : "";
-    if (!chosenNo) return [];
-    return allWarga.filter(w => String(w.no).trim() === chosenNo);
-  }
-
-  if (qrFilterMode === 'rentang') {
-    const dariInp = document.getElementById('qrRangeDari');
-    const sampaiInp = document.getElementById('qrRangeSampai');
-    const dariVal = dariInp ? bersihkanTeksAman(dariInp.value, 30) : "";
-    const sampaiVal = sampaiInp ? bersihkanTeksAman(sampaiInp.value, 30) : "";
-
-    if (!dariVal && !sampaiVal) return allWarga;
-
-    const bStart = cocokkanBatasRentang(allWarga[0], dariVal, false);
-    const bEnd = cocokkanBatasRentang(allWarga[0], sampaiVal, true);
-
-    if (bStart && bStart.type === 'index' && (!bEnd || bEnd.type === 'index')) {
-      const startIdx = Math.max(1, bStart.value);
-      const endIdx = bEnd ? Math.min(allWarga.length, bEnd.value) : allWarga.length;
-      if (startIdx > endIdx) return [];
-      return allWarga.filter(w => w.index >= startIdx && w.index <= endIdx);
-    }
-
-    return allWarga.filter(w => {
-      const noStr = String(w.no).toLowerCase();
-      const noNum = parseInt(noStr.replace(/[^0-9]/g, ''), 10);
-      let passStart = true;
-      let passEnd = true;
-
-      if (bStart) {
-        if (bStart.type === 'noNum' && !isNaN(noNum)) passStart = noNum >= bStart.value;
-        else if (bStart.type === 'index') passStart = w.index >= bStart.value;
-        else passStart = noStr >= bStart.value;
-      }
-
-      if (bEnd) {
-        if (bEnd.type === 'noNum' && !isNaN(noNum)) passEnd = noNum <= bEnd.value;
-        else if (bEnd.type === 'index') passEnd = w.index <= bEnd.value;
-        else passEnd = noStr <= bEnd.value || noStr.startsWith(bEnd.value);
-      }
-
-      return passStart && passEnd;
-    });
-  }
-
-  return allWarga;
-}
-
-function renderCetakQR() {
-  let c = document.getElementById('cetakQRContainer');
-  let countInfo = document.getElementById('qrCountInfo');
-  if (!c) return;
-
-  const list = saringWargaCetakQR();
-  if (countInfo) {
-    countInfo.textContent = `${list.length} QR dipilih`;
-  }
-
-  if (list.length === 0) {
-    const emptyMsg = qrFilterMode === 'personil'
-      ? "Pilih salah satu warga pada menu Personil untuk menampilkan QR."
-      : "Tidak ada data QR yang sesuai dengan filter/rentang yang dipilih.";
-    c.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:20px; color:#666; font-size:13px; background:#fff; border-radius:8px; border:1px dashed #ccc;">${escapeHTML(emptyMsg)}</div>`;
+function isiPresetRentangQR(totalWarga) {
+  const chipsWrap = document.getElementById('qrPresetChips');
+  if (!chipsWrap) return;
+  if (totalWarga <= 0) {
+    chipsWrap.innerHTML = "";
     return;
   }
 
-  const layoutSelect = document.getElementById('qrLayoutSelect');
-  const layoutMode = layoutSelect ? layoutSelect.value : 'auto';
-  const imgSize = layoutMode === 'thermal' ? 140 : (layoutMode === 'hemat' ? 120 : 150);
+  const step = 10;
+  let chipsHtml = "";
+  for (let start = 1; start <= totalWarga; start += step) {
+    const end = Math.min(totalWarga, start + step - 1);
+    chipsHtml += `<button type="button" class="qr-chip-btn" onclick="applyPresetRentang(${start}, ${end})">Urutan ${start}–${end}</button>`;
+  }
+  chipsWrap.innerHTML = chipsHtml;
+}
+
+function applyPresetRentang(startIdx, endIdx) {
+  const inpDari = document.getElementById('qrRangeDari');
+  const inpSampai = document.getElementById('qrRangeSampai');
+  if (inpDari) inpDari.value = String(startIdx);
+  if (inpSampai) inpSampai.value = String(endIdx);
+  renderCetakQR();
+}
+
+function getDaftarWargaTerfilterQR() {
+  const listWarga = Array.isArray(globalData.warga) ? globalData.warga.filter(Boolean) : [];
+  if (listWarga.length === 0) return [];
+
+  if (qrFilterMode === 'personil') {
+    const sel = document.getElementById('qrSelectPersonil');
+    const targetNo = sel ? String(sel.value || "").trim() : "";
+    if (!targetNo) return [];
+    return listWarga.filter(w => String(w.no || "").trim() === targetNo);
+  }
+
+  if (qrFilterMode === 'rentang') {
+    const dariRaw = bersihkanTeksAman(document.getElementById('qrRangeDari') ? document.getElementById('qrRangeDari').value : "", 30);
+    const sampaiRaw = bersihkanTeksAman(document.getElementById('qrRangeSampai') ? document.getElementById('qrRangeSampai').value : "", 30);
+
+    if (!dariRaw && !sampaiRaw) return listWarga;
+
+    const dariNum = Number(dariRaw);
+    const sampaiNum = Number(sampaiRaw);
+    const isNumericRange = dariRaw !== "" && sampaiRaw !== "" && !Number.isNaN(dariNum) && !Number.isNaN(sampaiNum);
+
+    if (isNumericRange) {
+      const minVal = Math.min(dariNum, sampaiNum);
+      const maxVal = Math.max(dariNum, sampaiNum);
+
+      const matchedByNo = listWarga.filter(w => {
+        const noDigits = parseInt(String(w.no || "").replace(/\D+/g, ""), 10);
+        return !Number.isNaN(noDigits) && noDigits >= minVal && noDigits <= maxVal;
+      });
+
+      if (matchedByNo.length > 0) return matchedByNo;
+
+      const startIdx = Math.max(0, Math.floor(minVal) - 1);
+      const endIdx = Math.min(listWarga.length, Math.floor(maxVal));
+      return startIdx < endIdx ? listWarga.slice(startIdx, endIdx) : [];
+    }
+
+    const dariLower = dariRaw.toLowerCase();
+    const sampaiLower = sampaiRaw.toLowerCase();
+    return listWarga.filter(w => {
+      const noLower = String(w.no || "").trim().toLowerCase();
+      if (dariLower && sampaiLower) return noLower >= dariLower && noLower <= sampaiLower;
+      if (dariLower) return noLower >= dariLower;
+      if (sampaiLower) return noLower <= sampaiLower;
+      return true;
+    });
+  }
+
+  return listWarga;
+}
+
+function initCetakQRView(presetNo = null) {
+  const listWarga = Array.isArray(globalData.warga) ? globalData.warga.filter(Boolean) : [];
+  const inpDari = document.getElementById('qrRangeDari');
+  const inpSampai = document.getElementById('qrRangeSampai');
+  if (inpDari) inpDari.value = "";
+  if (inpSampai) inpSampai.value = "";
+
+  isiDropdownPersonilQR(listWarga, presetNo);
+  isiPresetRentangQR(listWarga.length);
+  terapkanLayoutCetakQR();
+
+  if (presetNo) {
+    setQrFilterMode('personil');
+  } else {
+    setQrFilterMode('semua');
+  }
+}
+
+function renderCetakQR() {
+  const listWarga = Array.isArray(globalData.warga) ? globalData.warga.filter(Boolean) : [];
+  const selectedWarga = getDaftarWargaTerfilterQR();
+  const container = document.getElementById('cetakQRContainer');
+  const infoEl = document.getElementById('qrCountInfo');
+
+  if (infoEl) {
+    infoEl.textContent = `${selectedWarga.length} dari ${listWarga.length} QR dipilih`;
+  }
+
+  if (!container) return;
+
+  if (selectedWarga.length === 0) {
+    container.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:24px; color:#607D8B; font-size:13px; background:#fff; border-radius:8px; border:1px dashed #B0BEC5;">Tidak ada QR warga yang cocok dengan filter saat ini.</div>`;
+    return;
+  }
 
   let h = "";
-  list.forEach(w => {
-    let qrUrl = "https://quickchart.io/qr?text=" + encodeURIComponent(w.no) + "&size=" + imgSize;
+  selectedWarga.forEach(w => {
+    const klpLabel = labelKelompokWarga(getKelompokWarga(w));
+    const tarifWarga = getNominalIuranWarga(w);
     h += `<div class="cetak-card">
       <div class="c-nama">${escapeHTML(w.nama)}</div>
-      <div class="c-no">No. ${escapeHTML(w.no)}</div>
-      <img src="${qrUrl}" alt="QR ${escapeHTML(w.no)}">
-      <div class="c-sub">KAS RT MOBILE • #${w.index}</div>
-      <div class="c-batas">--------------------------------</div>
+      <div class="c-no">No. ${escapeHTML(w.no)} • ${escapeHTML(klpLabel)}</div>
+      <img src="https://quickchart.io/qr?text=${encodeURIComponent(w.no)}&size=150" alt="QR ${escapeHTML(w.no)}">
+      <div class="c-sub">Iuran: Rp ${tarifWarga.toLocaleString('id-ID')}/bln</div>
+      <div class="c-batas"></div>
     </div>`;
   });
-  c.innerHTML = h;
+  container.innerHTML = h;
+}
+
+function exportDataCSV() {
+  let csv = "Tanggal,Jenis,Kategori,NoRumah,Warga,Uraian,Nominal\n";
+  if(Array.isArray(globalData.riwayat)) {
+    globalData.riwayat.forEach(r => {
+      if (!r || typeof r !== "object") return;
+      let nomSafe = parseNominalAman(r.nominalAsli, true) || 0;
+      let katSafe = formatLabelKategoriBaku(r.kategori, true) || bersihkanTeksAman(r.kategori || "", 80);
+      csv += `"${String(r.tanggal || '').replace(/"/g,'""')}","${String(r.jenis || '').replace(/"/g,'""')}","${katSafe.replace(/"/g,'""')}","${String(r.noRumah || '').replace(/"/g,'""')}","${String(r.warga || '').replace(/"/g,'""')}","${String(r.uraian || '').replace(/"/g,'""')}",${nomSafe}\n`;
+    });
+  }
+  let blob = new Blob([csv], {type: "text/csv;charset=utf-8;"});
+  let url = URL.createObjectURL(blob);
+  let a = document.createElement("a");
+  a.href = url; a.download = "Laporan_Kas_RT_" + new Date().toISOString().slice(0,10) + ".csv";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function kirimOTPLupaPin() {
-  let email = validasiEmailAman(document.getElementById('inputLupaEmail').value);
-  if(!email) return tampilNotifikasi("Masukkan email terdaftar yang valid!");
-  autoPulihkanDariEmailTerdaftar(email, true);
+  let em = validasiEmailAman(document.getElementById('inputLupaEmail').value);
+  if(!em) return tampilNotifikasi("Masukkan alamat email yang valid!");
+  resetTargetEmail = em;
+  autoPulihkanDariEmailTerdaftar(em, false);
   setButtonBusy('btnKirimOTP', true, "Mengirim...");
-  callServer("kirimOTPLupaPin", {email: email}, function(res) {
+  callServer("kirimOTPLupaPin", {email: em}, res => {
     setButtonBusy('btnKirimOTP', false);
     if(res && res.success) {
-      resetTargetEmail = email;
-      document.getElementById('lblEmailReset').innerText = email;
+      document.getElementById('lblEmailReset').innerText = escapeHTML(em);
       gantiView('verifikasiOTP');
-      tampilNotifikasi("Kode OTP telah dikirim ke email Anda.");
-    } else tampilNotifikasi(res && res.msg ? res.msg : "Gagal mengirim kode OTP.");
+      tampilNotifikasi("Kode OTP telah dikirim ke email Anda!");
+    } else {
+      tampilNotifikasi(res && res.msg ? res.msg : "Gagal mengirim OTP ke email tersebut.");
+    }
   }, {
     requireOnline: true,
     onError: () => { setButtonBusy('btnKirimOTP', false); tampilNotifikasi("Gagal mengirim OTP. Periksa koneksi internet."); }
@@ -5075,26 +5119,26 @@ function kirimOTPLupaPin() {
 
 function verifikasiDanResetPIN() {
   let otp = bersihkanTeksAman(document.getElementById('inputOTP').value, 20);
-  let pinBaru = bersihkanTeksAman(document.getElementById('inputPinBaru').value, 40);
-  if(!otp || pinBaru.length < 4) return tampilNotifikasi("OTP dan PIN baru (min. 4 karakter) wajib diisi!");
-  setButtonBusy('btnSimpanPINBaru', true, "Memulihkan...");
-  callServer("verifikasiDanResetPIN", {email: resetTargetEmail, otp: otp, pinBaru: pinBaru}, function(res) {
+  let pinB = bersihkanTeksAman(document.getElementById('inputPinBaru').value, 40);
+  if(!otp || pinB.length < 4) return tampilNotifikasi("OTP wajib diisi & PIN minimal 4 karakter!");
+  setButtonBusy('btnSimpanPINBaru', true, "Menyimpan...");
+  callServer("verifikasiDanResetPIN", {email: resetTargetEmail, otp: otp, pinBaru: pinB}, res => {
     setButtonBusy('btnSimpanPINBaru', false);
     if(res && res.success) {
-      currentUserEmail = resetTargetEmail;
-      sessionStorage.setItem('kas_rt_admin_session_active', '1');
-      openedLoginFromPublic = false;
-      setModePublikUI(false);
-      safeStorageSet('kas_rt_admin_email', resetTargetEmail);
-      safeStorageSet('kas_rt_admin_pin', pinBaru);
       setAttemptState({ count: 0, lockUntil: 0 });
-      document.getElementById('lblAkunAktif').innerText = escapeHTML(resetTargetEmail);
-      loadAppData(resetTargetEmail);
-      tampilNotifikasi("PIN baru berhasil disimpan & database dipulihkan!");
-    } else tampilNotifikasi(res && res.msg ? res.msg : "Verifikasi OTP gagal.");
+      safeStorageSet('kas_rt_admin_email', resetTargetEmail);
+      safeStorageSet('kas_rt_admin_pin', pinB);
+      autoPulihkanDariEmailTerdaftar(resetTargetEmail, false);
+      document.getElementById('inputLoginEmail').value = resetTargetEmail;
+      document.getElementById('inputLoginPin').value = "";
+      gantiView('login');
+      tampilNotifikasi("PIN berhasil direset & data akun dipulihkan! Silakan masuk.");
+    } else {
+      tampilNotifikasi(res && res.msg ? res.msg : "Verifikasi OTP gagal.");
+    }
   }, {
     requireOnline: true,
-    onError: () => { setButtonBusy('btnSimpanPINBaru', false); tampilNotifikasi("Gagal memverifikasi OTP. Periksa koneksi."); }
+    onError: () => { setButtonBusy('btnSimpanPINBaru', false); tampilNotifikasi("Gagal reset PIN. Periksa koneksi internet."); }
   });
 }
 </script>
