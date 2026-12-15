@@ -1,4 +1,4 @@
-const APP_VERSION = "1.4.6";
+const APP_VERSION = "1.5.2";
 const CACHE_NAME = `kas-rt-mobile-v${APP_VERSION}`;
 
 const CORE_ASSETS = [
